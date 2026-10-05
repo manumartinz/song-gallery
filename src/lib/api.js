@@ -10,6 +10,13 @@
  */
 
 const TTL_MS = 60 * 60 * 1000; // 1 h
+/* Las playlists caducan antes: se les añaden canciones a menudo, y con una hora
+   lo recién añadido tardaba en salir. Álbumes y selecciones no cambian. */
+const TTLS = { playlist: 5 * 60 * 1000 }; // 5 min
+
+function ttlFor(kind) {
+  return TTLS[kind] || TTL_MS;
+}
 /* La version va en la clave: al cambiar la forma de la respuesta (por ejemplo
    al añadir el tamaño intermedio de portada) hay que subirla, o quien vuelva
    con caché de una hora recibiria datos con la forma vieja.
@@ -39,7 +46,7 @@ function readCache(kind, key) {
     const raw = localStorage.getItem(prefixFor(kind) + key);
     if (!raw) return null;
     const entry = JSON.parse(raw);
-    if (!entry || Date.now() - entry.at > TTL_MS) {
+    if (!entry || Date.now() - entry.at > ttlFor(kind)) {
       localStorage.removeItem(prefixFor(kind) + key);
       return null;
     }

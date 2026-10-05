@@ -23,9 +23,9 @@
  * el formulario de "Recomendame una".
  */
 export const PLAYLISTS = [
-  { label: 'lately', ref: 'https://open.spotify.com/playlist/7wVdbtC5ELxWO2QNWz4RN1' },
+  { label: 'Todas estás me recuerdan a alguien', ref: 'https://open.spotify.com/playlist/1YdItMCNZOueopFBV0ttMy' },
   { label: 'show up', ref: 'https://open.spotify.com/playlist/3tCIRspolGNY9rj5pMaDbc' },
-  { label: 'trip up', ref: 'https://open.spotify.com/playlist/6O285yjCB4RTJzDadCI93P', sort: 'added' },
+  { label: 'tecccc', ref: 'https://open.spotify.com/playlist/6O285yjCB4RTJzDadCI93P', sort: 'added' },
   /* La que arman quienes escuchan: lo que me recomendaron y aprobé en /admin.
      `recommend` le pone en la cabecera el botón para recomendar una más. */
   {

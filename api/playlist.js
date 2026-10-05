@@ -75,8 +75,10 @@ export default async function handler(req, res) {
       ),
     );
 
-    // Cache en el edge de Vercel: las visitas repetidas ni tocan Spotify.
-    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+    /* Cache en el edge de Vercel: las visitas repetidas ni tocan Spotify. Corta
+       a propósito: con una hora (y un día en stale) las canciones añadidas en
+       Spotify tardaban en salir. */
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
 
     return res.status(200).json({
       /* Lo dice el servidor y no lo infiere el cliente: es el mismo campo con el

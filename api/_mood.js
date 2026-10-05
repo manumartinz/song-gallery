@@ -7,7 +7,7 @@
  */
 
 /* `perList` y `perArtist`: cuántas de una misma playlist y de un mismo
-   artista entran en una selección. trip up es dos tercios del catálogo y, sin
+   artista entran en una selección. tecccc es dos tercios del catálogo y, sin
    tope, la IA la elegía casi siempre (y a RÜFÜS DU SOL tres veces seguidas). */
 export const LIMITS = {
   q: 80,
