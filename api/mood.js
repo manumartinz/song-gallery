@@ -52,8 +52,12 @@ const selectionKey = (id) => `mood:s:${id}`;
    nuevas, de cuando la búsqueda recomendaba fuera del catálogo. */
 const seenKey = (q) => `mood:seen:v2:${queryKey(q)}`;
 
+/* Apagada a mano por ahora: en false, GET da 204 (el front no la muestra) y
+   POST / ?ref= contestan 404. «Parecidas a esta» (/api/similar) sigue igual. */
+export const MOOD_ON = false;
+
 export function moodConfigured() {
-  return aiConfigured() && kvConfigured();
+  return MOOD_ON && aiConfigured() && kvConfigured();
 }
 
 async function loadSelection(id) {
