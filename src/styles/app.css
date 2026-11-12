@@ -3188,6 +3188,36 @@ body.is-dragging-body * {
   animation: tart-pulse 2s var(--ease-out) infinite;
 }
 
+/* En el teléfono el botón es un círculo: el halo se abre parejo. */
+.tart__pulse--round {
+  animation-name: tart-pulse-round;
+}
+
+@keyframes tart-pulse-round {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+/* La nota del botón, en tinta sobre el círculo claro. */
+.tart__note {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tart__chev--faint {
+  stroke: var(--line-strong);
+}
+
 @keyframes tart-pulse {
   0% {
     opacity: 0.7;

@@ -247,6 +247,33 @@ function Turn() {
   );
 }
 
+/* En el teléfono el botón pierde el texto y queda solo la nota, en un círculo
+   relleno entre la firma y el menú (ver `.rec__cta` en app.css). */
+function TurnCompact() {
+  const cx = 112;
+  const cy = 66;
+  return (
+    <Frame label="En la barra de arriba, el botón redondo con una nota: Recomendame una">
+      <rect className="tart__bar" x="14" y="50" width="212" height="32" rx="8" />
+      <rect className="tart__line tart__line--strong" x="26" y="63.5" width="36" height="5" rx="2.5" />
+      <circle className="tart__pulse tart__pulse--round" cx={cx} cy={cy} r="10" />
+      <circle className="tart__pill--solid" cx={cx} cy={cy} r="10" />
+      <g className="tart__note" transform={`translate(${cx - 6} ${cy - 6}) scale(0.5)`}>
+        <path d="M9 18V6l10-2v12" />
+        <circle cx="6.5" cy="18" r="2.5" />
+        <circle cx="16.5" cy="16" r="2.5" />
+      </g>
+      {/* El menú, el volumen y la vista, apagados: no es lo que se cuenta. */}
+      <rect className="tart__pill" x="130" y="57" width="50" height="18" rx="9" />
+      <rect className="tart__line" x="139" y="63.5" width="22" height="5" rx="2.5" />
+      <path className="tart__chev tart__chev--faint" d="M167 65l3 3 3-3" />
+      <circle className="tart__pill" cx="194" cy={cy} r="7" />
+      <rect className="tart__pill" x="206" y="59" width="12" height="14" rx="4" />
+      <path className="tart__arrow" d={`M${cx} 104v-16m-4 4l4-4 4 4`} />
+    </Frame>
+  );
+}
+
 const ART = {
   listen: Listen,
   choose: ChooseWide,
@@ -255,6 +282,7 @@ const ART = {
   track: Track,
   end: End,
   turn: Turn,
+  'turn-compact': TurnCompact,
 };
 
 export default function TourArt({ name, ...props }) {

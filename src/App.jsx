@@ -121,8 +121,8 @@ export default function App() {
   const isMood = currentKind === 'mood';
 
   /* La búsqueda por ánimo solo aparece si /api/mood dice que está encendida
-     (hay key de la IA y Redis). Quien llega con ?mood= la ve igual. */
-  const [moodEnabled, setMoodEnabled] = useState(isMood);
+     (hay key de la IA y Redis, y no está apagada en api/mood.js). */
+  const [moodEnabled, setMoodEnabled] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     fetchMoodEnabled({ signal: controller.signal }).then((on) => {
@@ -912,10 +912,10 @@ export default function App() {
         },
         {
           title: 'Tu turno',
-          art: 'turn',
-          text: `Si tenés una canción para mí, «Recomendame una» está siempre arriba.${
-            compact ? '' : ' Y con ? ves todos los atajos de teclado.'
-          }`,
+          art: compact ? 'turn-compact' : 'turn',
+          text: compact
+            ? 'Si tenés una canción para mí, tocá el botón redondo con la nota: está siempre arriba.'
+            : 'Si tenés una canción para mí, «Recomendame una» está siempre arriba. Y con ? ves todos los atajos de teclado.',
         },
       ].filter(Boolean),
     [compact, moodEnabled, similarEnabled, reactions.enabled],
