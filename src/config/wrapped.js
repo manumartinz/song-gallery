@@ -7,7 +7,7 @@
  * Ctrl+A, «Añadir a playlist» → «Nueva playlist», y ponerla pública.
  *
  * Se copian las cien enteras aunque se vean WRAPPED_TRACKS: el corte vive aquí,
- * así que enseñar más es cambiar un número y no volver a copiar nueve playlists.
+ * así que enseñar más es cambiar un número y no volver a copiar todas las playlists.
  * Los previews se resuelven sólo para las que se ven, no para las cien.
  *
  * El orden es el de los chips, del más nuevo al más viejo. El rótulo es el año;
@@ -19,6 +19,7 @@
 export const WRAPPED_TRACKS = 30;
 
 export const WRAPPED = [
+  { year: 2026, ref: 'https://open.spotify.com/playlist/5DIyJf2XwPkOt6XtTXNxeS' },
   { year: 2025, ref: 'https://open.spotify.com/playlist/1ikdj2AvRamEcKo2xbysgR' },
   { year: 2024, ref: 'https://open.spotify.com/playlist/06id5ObHRXgphk7TczNtYB' },
   { year: 2023, ref: 'https://open.spotify.com/playlist/5iCeRcBfm8xsaaZEIMgKgN' },
