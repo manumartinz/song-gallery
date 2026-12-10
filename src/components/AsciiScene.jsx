@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { readBeatEnergy, readSpectrum } from '../lib/analyser.js';
-import { BACKGROUNDS, isBright, isFaint } from '../lib/asciiBackgrounds.js';
+import { BACKGROUNDS, faint, isBright, isFaint } from '../lib/asciiBackgrounds.js';
 import { coverPalette, PALETTE_SIZE, vividColor } from '../lib/color.js';
 import { formatSeconds } from '../lib/format.js';
 
@@ -166,10 +166,12 @@ export default function AsciiScene({
         event.stopPropagation();
         onClose();
       } else if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+        // Por tecla física, así andan también donde los números van con Shift.
+        const digit = /^(?:Digit|Numpad)([123])$/.exec(event.code)?.[1] ?? event.key;
         const toggles = { 1: 'tint', 2: 'echo', 3: 'crumble' };
         if (event.key === 'b') nextBackground();
-        else if (toggles[event.key]) {
-          const name = toggles[event.key];
+        else if (toggles[digit]) {
+          const name = toggles[digit];
           modes.current = { ...modes.current, [name]: !modes.current[name] };
         }
       }
@@ -193,6 +195,7 @@ export default function AsciiScene({
     // El mapa de color del tinte por zonas, chico: la GPU lo estira suave.
     const tintMap = document.createElement('canvas');
     let tintKey = '';
+    let particlesUrl = null;
     let echoKey = '';
     let echoLuma = null;
     const particles = [];
@@ -321,6 +324,7 @@ export default function AsciiScene({
       lumaKey = '';
       tintKey = '';
       echoKey = '';
+      particles.length = 0; // estaban en celdas de la grilla anterior
     };
     measure();
 
@@ -330,7 +334,7 @@ export default function AsciiScene({
     const buildTintMap = (g, palette) => {
       const w = 64;
       const fieldH = g.fieldEnd * g.lineH;
-      const h = Math.max(8, Math.round((w * fieldH) / g.width));
+      const h = Math.max(8, Math.round((w * fieldH) / (g.cols * g.charW)));
       tintMap.width = w;
       tintMap.height = h;
       const tintContext = tintMap.getContext('2d');
@@ -577,7 +581,7 @@ export default function AsciiScene({
           // Donde el fondo no dibuja nada asoma el eco de la portada, tenue.
           if (cell === ' ' && echo) {
             const ch = ECHO[Math.floor(clamp(echo[sy * cols + sx]) * (ECHO.length - 1))];
-            if (ch !== ' ') cell = `\u0002${ch}`;
+            if (ch !== ' ') cell = faint(ch);
           }
           if (isBright(cell)) {
             low += ' ';
@@ -614,7 +618,7 @@ export default function AsciiScene({
       fieldContext.globalCompositeOperation = 'source-in';
       if (useTint) {
         fieldContext.imageSmoothingEnabled = true;
-        fieldContext.drawImage(tintMap, 0, 0, g.width, g.fieldEnd * lineH);
+        fieldContext.drawImage(tintMap, x0, 0, cols * charW, g.fieldEnd * lineH);
       } else {
         fieldContext.fillStyle = tint;
         fieldContext.fillRect(0, 0, field.width, field.height);
@@ -625,6 +629,10 @@ export default function AsciiScene({
 
       /* Partículas: caracteres que se desprenden del borde de la portada y se
          van hacia afuera, del color del lugar de donde salen. Más en cada beat. */
+      if (cover.current.url !== particlesUrl) {
+        particlesUrl = cover.current.url;
+        particles.length = 0;
+      }
       if (crumble && playing) {
         const spawn = dt * (18 + energy * 40) + (kick ? 14 : 0);
         const count = Math.floor(spawn) + (Math.random() < spawn % 1 ? 1 : 0);
@@ -717,6 +725,13 @@ export default function AsciiScene({
           if (!props.reducedMotion && playing && hash(y, tick) < treble * 0.22) {
             shift = Math.round((hash(y + 7, tick) - 0.5) * 2 * (2 + treble * 10));
           }
+          if (crumble && shift) {
+            // Sin marco ni margen, correrla dejaría un hueco negro en el borde:
+            // la fila da la vuelta.
+            const k = ((shift % row.length) + row.length) % row.length;
+            row = row.slice(row.length - k) + row.slice(0, row.length - k);
+            shift = 0;
+          }
           layerContext.fillText(row, shift * charW, y * lineH);
         }
 
@@ -768,7 +783,7 @@ export default function AsciiScene({
       /* ---------- Título ---------- */
       context.globalAlpha = 1;
       context.fillStyle = INK;
-      const on = [mode.tint && 'tinte', mode.echo && 'eco', mode.crumble && 'bordes'].filter(Boolean);
+      const on = [useTint && 'tinte', echo && 'eco', crumble && 'bordes'].filter(Boolean);
       const corner = ` /ascii · ${pattern.label}${on.length ? ` · ${on.join(' ')}` : ''}`;
       context.fillText(corner, x0, lineH * 0.5);
       if (props.sourceName) {
@@ -776,7 +791,8 @@ export default function AsciiScene({
         const room = Math.max(0, cols - corner.length - 2 - 6);
         const label = props.sourceName.length > room ? `${props.sourceName.slice(0, room - 1)}…` : props.sourceName;
         context.globalAlpha = 0.5;
-        context.fillText(label.padStart(room), x0 + (corner.length + 2) * charW, lineH * 0.5);
+        // Sin lugar ni para una letra y los puntos suspensivos, no va.
+        if (room >= 2) context.fillText(label.padStart(room), x0 + (corner.length + 2) * charW, lineH * 0.5);
       }
       if (props.track) {
         /* Justo encima del marco de la portada, pegados a ella. Se limpia el
