@@ -5358,6 +5358,9 @@ body.is-modal .drawer {
   width: 100%;
   height: 100%;
   cursor: pointer;
+  /* Arrastrar el dedo deforma el fondo, como el mouse: sin esto el navegador
+     se queda con el gesto y los pointermove no llegan. */
+  touch-action: none;
 }
 
 .ascii__close {

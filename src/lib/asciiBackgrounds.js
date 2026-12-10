@@ -24,12 +24,21 @@ const hash = (a, b) => {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
+/* Fuera lo que no ocupa justo una columna (emojis, letras asiáticas, rayas
+   largas): la escena pinta filas enteras y un carácter ancho las corre. */
+const narrow = (text) => text.replace(/[\u2010-\u2015]/g, '-').replace(/[^\u0020-\u024F]/g, '');
 const pick = (ramp, v) => ramp[Math.floor(clamp(v) * (ramp.length - 1))];
 
+/* Tres tonos: tenue (`faint`), normal (el carácter solo) y fuerte
+   (`bright`). La marca va delante y no ocupa columna: la escena la quita. */
 const MARK = '\u0001';
+const FAINT = '\u0002';
 /** Un carácter que se pinta con más fuerza que el resto del fondo. */
 export const bright = (ch) => MARK + ch;
 export const isBright = (cell) => cell.length === 2 && cell[0] === MARK;
+/** Un carácter que se pinta más apagado: textura que no compite. */
+export const faint = (ch) => FAINT + ch;
+export const isFaint = (cell) => cell.length === 2 && cell[0] === FAINT;
 
 const FIELD = ' ..::-=+*';
 const DENSE = ' .:-=+*#%@';
@@ -144,19 +153,28 @@ const terreno = {
   },
 };
 
-/* ---------- Letra: el título enorme, armado con sus propias letras ---------- */
+/* ---------- Letra: el título enorme sobre un muro de texto ----------
+ *
+ * Afuera de las letras, cada fila es una cinta con «título — artista» que
+ * corre de lado, una fila para cada lado y a velocidades distintas, en tono
+ * tenue. Adentro, el título gigante en tono fuerte, recortado sobre ese muro
+ * como un afiche. El borde de las letras va en tono normal para que la forma
+ * no quede cortada en seco. */
 const letra = {
   id: 'letra',
   label: 'letra',
   init(cols, rows) {
-    return { key: '', mask: null, letters: 'ASCII', cols, rows };
+    return { key: '', mask: null, letters: 'ASCII', tape: 'ascii   ', scroll: 0, cols, rows };
   },
   step(s, f) {
+    // Las cintas corren con la música y dan un salto en cada beat.
+    s.scroll += f.dt * (3 + f.energy * 14) + (f.pulse > 0.99 ? 4 : 0);
     const title = (f.title || 'ascii').trim();
+    s.tape = narrow(`${title.toLowerCase()} ${f.artist ? `- ${f.artist.toLowerCase()} ` : ''}/  `);
     const key = `${title}:${s.cols}x${s.rows}`;
     if (key === s.key) return;
     s.key = key;
-    s.letters = title.toUpperCase().replace(/\s+/g, '') || 'ASCII';
+    s.letters = narrow(title.toUpperCase()).replace(/\s+/g, '') || 'ASCII';
 
     // El título en dos líneas como mucho, cortado por el espacio más central.
     const words = title.toUpperCase().split(/\s+/);
@@ -198,11 +216,17 @@ const letra = {
     // Las ondas del bajo tuercen las letras de lado, fila por fila.
     const sx = Math.round(x + Math.sin(y * 0.35 + f.t * 1.5) * (0.5 + f.bass * 3 + f.pulse * 4));
     const m = sx >= 0 && sx < s.cols ? s.mask[y * s.cols + sx] : 0;
-    if (m > 0.5) {
+    if (m > 0.2) {
       const ch = s.letters[(x + y * 2 + Math.floor(f.now / 200)) % s.letters.length];
-      return hash(x, y + Math.floor(f.now / 100)) < 0.1 + f.pulse * 0.6 ? bright(ch) : ch;
+      return m > 0.5 ? bright(ch) : ch;
     }
-    return hash(x, y) < 0.015 ? '.' : ' ';
+    // El muro: cada fila una cinta, alternando sentido y con su velocidad.
+    const tape = s.tape;
+    const dir = y % 2 === 0 ? 1 : -1;
+    const speed = 0.7 + (y % 5) * 0.18;
+    const at = x + dir * Math.floor(s.scroll * speed) + y * 7;
+    const ch = tape[((at % tape.length) + tape.length) % tape.length];
+    return ch === ' ' ? ' ' : faint(ch);
   },
 };
 

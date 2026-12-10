@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { readBeatEnergy, readSpectrum } from '../lib/analyser.js';
-import { BACKGROUNDS, isBright } from '../lib/asciiBackgrounds.js';
+import { BACKGROUNDS, isBright, isFaint } from '../lib/asciiBackgrounds.js';
+import { vividColor } from '../lib/color.js';
 import { formatSeconds } from '../lib/format.js';
 
 /**
@@ -87,6 +88,24 @@ export default function AsciiScene({
   const live = useRef({});
   live.current = { track, sourceName, isPlaying, duration, reducedMotion, volume, muted };
   const position = useRef(0);
+  /* El puntero, en píxeles CSS del lienzo. `at` es cuándo se movió por
+     última vez: quieto un rato, la deformación se apaga sola. */
+  const pointer = useRef({ x: 0, y: 0, at: -Infinity, inside: false, speed: 0 });
+  const onPointerMove = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const p = pointer.current;
+    const now = performance.now();
+    const dt = Math.max(1, now - p.at);
+    const moved = p.inside ? Math.hypot(x - p.x, y - p.y) : 0;
+    // Velocidad en px/s, suavizada: de ella sale el remolino.
+    p.speed += ((moved / dt) * 1000 - p.speed) * 0.3;
+    Object.assign(p, { x, y, at: now, inside: true });
+  };
+  const onPointerLeave = () => {
+    pointer.current.inside = false;
+  };
   const cover = useRef({ url: null, image: null });
   // El fondo: cuál toca y cuándo cambió, para el fundido de entrada.
   const background = useRef({ index: Math.floor(Math.random() * BACKGROUNDS.length), at: -Infinity });
@@ -112,7 +131,8 @@ export default function AsciiScene({
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.onload = () => {
-      if (!cancelled) cover.current = { url: artUrl, image };
+      // Su color vivo, una vez por portada: es el que tiñe el fondo.
+      if (!cancelled) cover.current = { url: artUrl, image, vivid: vividColor(image) };
     };
     image.src = artUrl;
     return () => {
@@ -193,6 +213,7 @@ export default function AsciiScene({
     const rings = [];
     let smooth = [];
     let bgState = null;
+    let warp = 0; // cuánto deforma el puntero ahora mismo, de 0 a 1
     let bgKey = '';
 
     const measure = () => {
@@ -329,11 +350,14 @@ export default function AsciiScene({
 
       phase += dt * (props.reducedMotion ? 0.6 : 1.1 + bass * 7);
 
+      /* El color del fondo: el vivo de la portada que suena. Si no hay (nada
+         sonando, portada en blanco y negro o sin CORS), el acento de la página. */
       if (now - accentAt > 500) {
         accentAt = now;
         accent =
           getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || INK;
       }
+      const tint = (props.track && cover.current.vivid) || accent;
 
       /* ---------- Fondo y campo ---------- */
       context.globalAlpha = 1;
@@ -376,31 +400,76 @@ export default function AsciiScene({
         reach,
         coverR: coverCols / 2,
         title: props.track?.title || null,
+        artist: props.track?.artistLine || null,
       };
       pattern.step(bgState, frame);
 
-      /* Dos capas por fila: la tenue y la que el fondo marca como fuerte (la
-         cabeza de una gota, una estrella cerca). Entra con un fundido corto. */
+      /* El puntero deforma el fondo, no la portada: alrededor de él cada celda
+         lee el fondo de un punto más cercano al centro (una lupa), y si se
+         mueve rápido ese punto además gira (un remolino). Se enciende al
+         moverlo y se apaga suave cuando se queda quieto o sale del lienzo. */
+      const hand = pointer.current;
+      const wanted = hand.inside && now - hand.at < 1500 ? 1 : 0;
+      warp += (wanted - warp) * (wanted > warp ? 0.35 : 0.06);
+      hand.speed *= 0.9;
+      const mx = (hand.x * g.ratio - x0) / charW;
+      const my = (hand.y * g.ratio) / lineH;
+      const radius = clamp(cols * 0.09, 8, 16); // en columnas
+      const swirl = props.reducedMotion ? 0 : clamp(hand.speed / 900, 0, 1.4);
+
+      /* Tres capas por fila: tenue, normal y fuerte (la cresta de una colina,
+         las letras de «letra»). Entra con un fundido corto. */
       const fadeIn = clamp((now - background.current.at) / 700);
       for (let y = 0; y < g.fieldEnd; y += 1) {
+        let low = '';
         let dim = '';
         let strong = '';
         for (let x = 0; x < cols; x += 1) {
           if (hasCover && y >= coverY - 1 && y < coverY + coverRows + 1 && x >= coverX - 2 && x < coverX + coverCols + 2) {
+            low += ' ';
             dim += ' ';
             strong += ' ';
             continue;
           }
-          const cell = pattern.cell(bgState, x, y, frame);
+          let sx = x;
+          let sy = y;
+          if (warp > 0.01) {
+            const ox = x - mx;
+            const oy = (y - my) * aspect;
+            const dist = Math.sqrt(ox * ox + oy * oy);
+            if (dist < radius) {
+              const k = (1 - dist / radius) ** 2 * warp;
+              const lens = 1 - k * 0.7;
+              const turn = swirl * k * 2.2;
+              const cos = Math.cos(turn);
+              const sin = Math.sin(turn);
+              const rx = (ox * cos - oy * sin) * lens;
+              const ry = (ox * sin + oy * cos) * lens;
+              sx = Math.min(cols - 1, Math.max(0, Math.round(mx + rx)));
+              sy = Math.min(g.fieldEnd - 1, Math.max(0, Math.round(my + ry / aspect)));
+            }
+          }
+          const cell = pattern.cell(bgState, sx, sy, frame);
           if (isBright(cell)) {
+            low += ' ';
             dim += ' ';
             strong += cell[1];
+          } else if (isFaint(cell)) {
+            low += cell[1];
+            dim += ' ';
+            strong += ' ';
           } else {
+            low += ' ';
             dim += cell;
             strong += ' ';
           }
         }
-        context.fillStyle = accent;
+        context.fillStyle = tint;
+        if (low.trim()) {
+          // Apenas se enciende con el beat: es textura, no tiene que tapar nada.
+          context.globalAlpha = clamp(0.2 + pulse * 0.12) * fadeIn;
+          context.fillText(low, x0, y * lineH);
+        }
         if (dim.trim()) {
           // Todo el fondo se enciende en cada beat.
           context.globalAlpha = clamp(0.55 + pulse * 0.4) * fadeIn;
@@ -446,7 +515,7 @@ export default function AsciiScene({
           context.globalAlpha = 1;
         } else {
           layerContext.globalCompositeOperation = 'source-in';
-          layerContext.fillStyle = accent;
+          layerContext.fillStyle = tint;
           layerContext.fillRect(0, 0, layer.width, layer.height);
           context.globalAlpha = 0.85;
         }
@@ -454,7 +523,7 @@ export default function AsciiScene({
 
         // Marco fino alrededor, del color del acento.
         context.globalAlpha = 0.5;
-        context.fillStyle = accent;
+        context.fillStyle = tint;
         const edge = `+${'-'.repeat(coverCols + 2)}+`;
         context.fillText(edge, left - 2 * charW, (coverY - 1) * lineH);
         context.fillText(edge, left - 2 * charW, (coverY + coverRows) * lineH);
@@ -553,6 +622,8 @@ export default function AsciiScene({
         ref={canvasRef}
         className="ascii__canvas"
         onClick={onToggle}
+        onPointerMove={onPointerMove}
+        onPointerLeave={onPointerLeave}
         aria-label={track ? `${track.title} — ${track.artistLine}` : 'Nada sonando'}
       />
       <button

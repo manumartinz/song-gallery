@@ -79,3 +79,81 @@ export function dominantColor(src) {
     image.src = src;
   });
 }
+
+/**
+ * El color con más presencia de una portada, vivo: para /ascii.
+ *
+ * `dominantColor` promedia todos los píxeles con color y después aclara
+ * multiplicando los canales. Para el acento de la página sirve, pero en una
+ * portada con dos colores fuertes el promedio da un gris tibio, y el aclarado
+ * lo empuja al blanco: el fondo de /ascii quedaba pálido. Aquí, en cambio, se
+ * cuenta cuánto pesa cada tono (más si el píxel es saturado y luminoso), se
+ * elige el que más pesa y se devuelve con saturación y luz fijas para leerse
+ * sobre negro.
+ *
+ * Recibe una imagen ya cargada con CORS. Devuelve null si la portada es casi
+ * gris (blanco y negro): ahí no hay color que rescatar.
+ */
+export function vividColor(image) {
+  try {
+    const size = 32;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0, size, size);
+    const { data } = context.getImageData(0, 0, size, size);
+
+    const BUCKETS = 24;
+    const weight = new Float32Array(BUCKETS);
+    const sumX = new Float32Array(BUCKETS); // el tono se promedia en círculo
+    const sumY = new Float32Array(BUCKETS);
+    const sumS = new Float32Array(BUCKETS);
+    let total = 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i] / 255;
+      const g = data[i + 1] / 255;
+      const b = data[i + 2] / 255;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const chroma = max - min;
+      const s = max ? chroma / max : 0;
+      if (s < 0.12 || max < 0.18) continue; // grises y sombras no cuentan
+      let h;
+      if (max === r) h = ((g - b) / chroma + 6) % 6;
+      else if (max === g) h = (b - r) / chroma + 2;
+      else h = (r - g) / chroma + 4;
+      h /= 6;
+      const w = s * s * max;
+      const bucket = Math.floor(h * BUCKETS) % BUCKETS;
+      weight[bucket] += w;
+      sumX[bucket] += Math.cos(h * Math.PI * 2) * w;
+      sumY[bucket] += Math.sin(h * Math.PI * 2) * w;
+      sumS[bucket] += s * w;
+      total += w;
+    }
+    // Casi sin color en toda la portada: que mande el tono neutro.
+    if (total < size * size * 0.02) return null;
+
+    // El tono que más pesa, junto con sus dos vecinos para no partirlo en dos.
+    let best = 0;
+    for (let i = 1; i < BUCKETS; i += 1) if (weight[i] > weight[best]) best = i;
+    let x = 0;
+    let y = 0;
+    let sat = 0;
+    let w = 0;
+    for (const i of [best - 1, best, best + 1]) {
+      const k = (i + BUCKETS) % BUCKETS;
+      x += sumX[k];
+      y += sumY[k];
+      sat += sumS[k];
+      w += weight[k];
+    }
+    const hue = ((Math.atan2(y, x) / (Math.PI * 2) + 1) % 1) * 360;
+    const saturation = Math.round(Math.min(92, Math.max(68, (sat / w) * 100)));
+    return `hsl(${Math.round(hue)}, ${saturation}%, 62%)`;
+  } catch {
+    return null; // portada sin CORS
+  }
+}
