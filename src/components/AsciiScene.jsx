@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { readBeatEnergy, readSpectrum } from '../lib/analyser.js';
-import { BACKGROUNDS, faint, isBright, isFaint } from '../lib/asciiBackgrounds.js';
+import { BACKGROUNDS, isBright, isFaint } from '../lib/asciiBackgrounds.js';
 import { coverPalette, PALETTE_SIZE, vividColor } from '../lib/color.js';
 import { formatSeconds } from '../lib/format.js';
 
@@ -36,7 +36,6 @@ const BG = '#07070a';
 const INK = '#f4f1ea';
 
 const VOL_BAR = 10; // celdas de la barra de volumen
-const ECHO = ' .:-=+*#'; // el eco de la portada detrás del fondo
 const CRUMBLE_BAND = 4; // columnas del borde de la portada que se deshacen
 
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -82,13 +81,13 @@ const POSTER = typeof location !== 'undefined' && new URLSearchParams(location.s
 const IDLE_BEAT_MS = 500;
 const IDLE_BACKGROUND = BACKGROUNDS.find((b) => b.id === 'letra') || BACKGROUNDS[0];
 
-// Las ocho combinaciones de tinte, eco y bordes; al azar y distinta de la anterior.
+// Las cuatro combinaciones de tinte y bordes; al azar y distinta de la anterior.
 const randomStyle = (previous) => {
-  const code = (m) => (m ? (m.tint ? 1 : 0) + (m.echo ? 2 : 0) + (m.crumble ? 4 : 0) : -1);
+  const code = (m) => (m ? (m.tint ? 1 : 0) + (m.crumble ? 2 : 0) : -1);
   let n;
-  do n = Math.floor(Math.random() * 8);
+  do n = Math.floor(Math.random() * 4);
   while (n === code(previous));
-  return { tint: Boolean(n & 1), echo: Boolean(n & 2), crumble: Boolean(n & 4) };
+  return { tint: Boolean(n & 1), crumble: Boolean(n & 2) };
 };
 
 export default function AsciiScene({
@@ -155,14 +154,15 @@ export default function AsciiScene({
     onToggle();
   };
   const cover = useRef({ url: null, image: null });
-  /* Cómo se relaciona la portada con el fondo. Hay tres maneras:
+  /* Cómo se relaciona la portada con el fondo:
+       fondo  -> siempre: la portada gigante en ASCII fino, con sus colores,
+                 detrás del fondo animado, como una capa lejana.
        tinte  -> cada zona del fondo toma el color de la parte de la portada
                  que tiene más cerca, como si la portada se derramara.
-       eco    -> la portada enorme y tenue detrás de todo.
-       bordes -> los bordes de la portada se deshacen en
-                 caracteres que se desprenden hacia el fondo.
-     Como los fondos, cambia con cada canción: una combinación al azar de esas
-     tres (también ninguna, la portada enmarcada de siempre), sin repetir. */
+       bordes -> los bordes de la portada se deshacen en caracteres que se
+                 desprenden hacia el fondo.
+     Tinte y bordes cambian con cada canción, como los fondos: una combinación
+     al azar (también ninguna), sin repetir la anterior. */
   const modes = useRef(randomStyle());
   // El fondo: cuál toca y cuándo cambió, para el fundido de entrada.
   const background = useRef({ index: Math.floor(Math.random() * BACKGROUNDS.length), at: -Infinity });
@@ -232,8 +232,10 @@ export default function AsciiScene({
     const tintMap = document.createElement('canvas');
     let tintKey = '';
     let particlesUrl = null;
-    let echoKey = '';
-    let echoLuma = null;
+    let deepKey = '';
+    const deep = document.createElement('canvas');
+    let deepOk = false;
+    let closeColor = '';
     const particles = [];
 
     let grid = null; // medidas de la rejilla; se rehacen al cambiar el tamaño
@@ -360,7 +362,7 @@ export default function AsciiScene({
       };
       lumaKey = '';
       tintKey = '';
-      echoKey = '';
+      deepKey = '';
       particles.length = 0; // estaban en celdas de la grilla anterior
     };
     measure();
@@ -394,31 +396,52 @@ export default function AsciiScene({
       tintContext.putImageData(image, 0, 0);
     };
 
-    /* Eco: la portada a pantalla completa, centrada en la de verdad, pasada a
-       luz por celda. Las celdas son altas, así que se dibuja en celdas pero
-       con el tamaño calculado en píxeles para que siga cuadrada. */
-    const buildEcho = (g, image) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = g.cols;
-      canvas.height = g.fieldEnd;
-      const echoContext = canvas.getContext('2d', { willReadFrequently: true });
-      const side = Math.max(g.width, g.fieldEnd * g.lineH) * 1.05;
-      const sideCols = side / g.charW;
-      const sideRows = side / g.lineH;
-      const cx = g.coverX + g.coverCols / 2;
-      const cy = g.coverY + g.coverRows / 2;
-      echoContext.drawImage(image, cx - sideCols / 2, cy - sideRows / 2, sideCols, sideRows);
+    /* La capa del fondo de todo: la portada a pantalla completa, centrada en la
+       de verdad y hecha igual que ella: la misma grilla, la misma letra y la
+       misma escala de caracteres, cada uno con el color de la portada en ese
+       punto. Se arma una vez por portada y tamaño; cada cuadro solo se estampa. */
+    const buildDeep = (g, image) => {
+      const fieldH = g.fieldEnd * g.lineH;
+      deep.width = g.width;
+      deep.height = fieldH;
+      const out = deep.getContext('2d');
+      out.clearRect(0, 0, deep.width, deep.height);
+      out.font = `${g.font}px ${FONT}`;
+      out.textBaseline = 'top';
+      // La portada gigante, en píxeles de pantalla, centrada en la real.
+      const side = Math.max(g.width, fieldH) * 1.05;
+      const cx = g.x0 + (g.coverX + g.coverCols / 2) * g.charW;
+      const cy = (g.coverY + g.coverRows / 2) * g.lineH;
+      const left = cx - side / 2;
+      const top = cy - side / 2;
+      const small = document.createElement('canvas');
+      small.width = g.cols;
+      small.height = g.fieldEnd;
+      const sc = small.getContext('2d', { willReadFrequently: true });
+      sc.drawImage(image, (left - g.x0) / g.charW, top / g.lineH, side / g.charW, side / g.lineH);
+      let data;
       try {
-        const { data } = echoContext.getImageData(0, 0, g.cols, g.fieldEnd);
-        const out = new Float32Array(g.cols * g.fieldEnd);
-        for (let i = 0; i < out.length; i += 1) {
-          const o = i * 4;
-          out[i] = (0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]) / 255;
-        }
-        return out;
+        data = sc.getImageData(0, 0, g.cols, g.fieldEnd).data;
       } catch {
-        return null;
+        return false; // sin CORS no hay cómo leerla
       }
+      out.fillStyle = '#fff';
+      for (let y = 0; y < g.fieldEnd; y += 1) {
+        let row = '';
+        for (let x = 0; x < g.cols; x += 1) {
+          const o = (y * g.cols + x) * 4;
+          const l = (0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]) / 255;
+          // Como la portada en reposo (sin música que la empuje).
+          row += RAMP[Math.floor(clamp(l * 0.75) * (RAMP.length - 1))];
+        }
+        out.fillText(row, g.x0, y * g.lineH);
+      }
+      out.globalCompositeOperation = 'source-in';
+      out.drawImage(image, left, top, side, side);
+      out.globalCompositeOperation = 'source-over';
+      // Debajo de la portada de verdad no va nada: asomaría entre sus letras.
+      out.clearRect(g.x0 + g.coverX * g.charW, g.coverY * g.lineH, g.coverCols * g.charW, g.coverRows * g.lineH);
+      return true;
     };
     const observer = new ResizeObserver(measure);
     observer.observe(canvas);
@@ -572,14 +595,15 @@ export default function AsciiScene({
         }
       }
       const coverImage = props.track ? cover.current.image : null;
-      if (mode.echo && coverImage) {
+      let hasDeep = false;
+      if (coverImage) {
         const key = `${cover.current.url}:${cols}x${g.fieldEnd}`;
-        if (key !== echoKey) {
-          echoKey = key;
-          echoLuma = buildEcho(g, coverImage);
+        if (key !== deepKey) {
+          deepKey = key;
+          deepOk = buildDeep(g, coverImage);
         }
+        hasDeep = deepOk;
       }
-      const echo = mode.echo && coverImage ? echoLuma : null;
       // Sin marco: el fondo deja libre justo la portada y la toca.
       const crumble = mode.crumble && props.track && !props.reducedMotion;
 
@@ -621,12 +645,7 @@ export default function AsciiScene({
               sy = Math.min(g.fieldEnd - 1, Math.max(0, Math.round(my + ry / aspect)));
             }
           }
-          let cell = pattern.cell(bgState, sx, sy, frame);
-          // Donde el fondo no dibuja nada asoma el eco de la portada, tenue.
-          if (cell === ' ' && echo) {
-            const ch = ECHO[Math.floor(clamp(echo[sy * cols + sx]) * (ECHO.length - 1))];
-            if (ch !== ' ') cell = faint(ch);
-          }
+          const cell = pattern.cell(bgState, sx, sy, frame);
           if (isBright(cell)) {
             low += ' ';
             dim += ' ';
@@ -681,6 +700,11 @@ export default function AsciiScene({
         fieldContext.fillRect(0, 0, field.width, field.height);
       }
       fieldContext.globalCompositeOperation = 'source-over';
+      // Al fondo de todo, la portada gigante; apenas late con el beat.
+      if (hasDeep) {
+        context.globalAlpha = clamp(0.15 + pulse * 0.05) * fadeIn;
+        context.drawImage(deep, 0, 0);
+      }
       context.globalAlpha = 1;
       context.drawImage(field, 0, 0);
 
@@ -860,8 +884,13 @@ export default function AsciiScene({
       }
 
       /* ---------- Progreso y ayuda ---------- */
+      // Los controles, del color de la portada que suena.
+      if (closeRef.current && closeColor !== tint) {
+        closeColor = tint;
+        closeRef.current.style.color = tint;
+      }
       context.globalAlpha = 0.85;
-      context.fillStyle = INK;
+      context.fillStyle = tint;
       const total = props.duration || 30;
       const at = props.track ? position.current : 0;
       const status = playing ? ' > ' : ' || ';
