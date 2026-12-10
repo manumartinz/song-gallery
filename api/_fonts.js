@@ -8,24 +8,6 @@
 const BASE = 'https://cdn.jsdelivr.net/npm/@fontsource/inter@5/files/inter-latin';
 
 let pending = null;
-let pendingMono = null;
-
-/** JetBrains Mono, para la firma en ASCII: los caracteres tienen que encolumnar. */
-export function loadMono() {
-  if (!pendingMono) {
-    pendingMono = fetch('https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5/files/jetbrains-mono-latin-700-normal.woff')
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`JetBrains Mono: ${response.status}`);
-        return { name: 'Mono', data: await response.arrayBuffer(), weight: 700, style: 'normal' };
-      })
-      .catch(() => {
-        pendingMono = null;
-        return undefined;
-      });
-  }
-  return pendingMono;
-}
-
 export function loadInter() {
   if (!pending) {
     pending = Promise.all(

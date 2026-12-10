@@ -4588,6 +4588,11 @@ body.is-modal .listening {
   color: var(--text-muted);
 }
 
+/* /ascii?poster, para la imagen de previsualización: sin el botón de salir. */
+.ascii--poster .ascii__close {
+  display: none;
+}
+
 /* ---------- Botón de /ascii ---------- */
 
 /* Pareja de .listening, abajo a la derecha: misma altura, mismo alto y sube

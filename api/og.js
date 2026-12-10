@@ -1,8 +1,7 @@
 import { ImageResponse } from '@vercel/og';
 import { createElement as h } from 'react';
 import { describeShare, readShareParams, SITE } from './_share.js';
-import { loadInter, loadMono } from './_fonts.js';
-import { asciiSignature } from './_asciiCard.js';
+import { loadInter } from './_fonts.js';
 
 /**
  * Imagen de previsualizacion al compartir el enlace (1200x630).
@@ -41,62 +40,18 @@ const base = {
   fontFamily: 'Inter, sans-serif',
 };
 
-/* La firma como en /ascii sin nada sonando: «MANU A. / MARTÍNEZ» gigante en
-   caracteres, en arcoíris, sobre un muro tenue de cintas con el nombre. El
-   arcoíris es un degradé recortado al texto, una capa para el muro y otra,
-   plena, para las letras. Grilla de 142 x 39 en JetBrains Mono a 14 px
-   (8,4 x 16 px por celda). */
-const ASCII = { cols: 142, rows: 39, font: 14, lineH: 16, charW: 8.4 };
-const RAINBOW =
-  'linear-gradient(120deg, #ff5f6d 0%, #ffb347 18%, #f9f871 34%, #5ee38c 50%, #4fc3f7 66%, #7f7cff 82%, #f472d0 100%)';
+/* La firma del sitio es una imagen fija: una captura de /ascii?poster, la
+   pantalla sin nada sonando tal cual se ve (public/og-ascii.png, 1200x630).
+   index.html apunta directo a ella; aquí se redirige a ella lo que pide la
+   tarjeta genérica, incluidos los enlaces viejos a /api/og?v=N. Para
+   cambiarla se vuelve a capturar y se sube su ?v= en index.html. */
+const ASCII_CARD = '/og-ascii.png';
 
-function asciiLayer(lines, opacity) {
-  return h(
-    'div',
-    {
-      style: {
-        position: 'absolute',
-        top: (630 - ASCII.rows * ASCII.lineH) / 2,
-        left: (1200 - ASCII.cols * ASCII.charW) / 2,
-        width: ASCII.cols * ASCII.charW,
-        height: ASCII.rows * ASCII.lineH,
-        display: 'flex',
-        flexDirection: 'column',
-        fontFamily: 'Mono',
-        fontWeight: 700,
-        fontSize: ASCII.font,
-        lineHeight: `${ASCII.lineH}px`,
-        whiteSpace: 'pre',
-        color: 'transparent',
-        backgroundImage: RAINBOW,
-        backgroundClip: 'text',
-        opacity,
-      },
-    },
-    ...lines.map((line) => h('div', { style: { display: 'flex', height: ASCII.lineH } }, line)),
-  );
-}
-
-function asciiCard() {
-  const { letters, wall } = asciiSignature(ASCII.cols, ASCII.rows, ASCII.lineH / ASCII.charW);
-  return h(
-    'div',
-    { style: { width: '100%', height: '100%', display: 'flex', position: 'relative', background: '#07070a' } },
-    asciiLayer(wall, 0.14),
-    asciiLayer(letters, 1),
-  );
-}
-
-/* Solo el nombre. La tarjeta llevaba las dos frases del saludo, y eran dos
-   sitios donde mantener la misma copia: al cambiar una quedaba diciendo lo que
-   la web ya no dice. El titulo y la descripcion de `index.html` cuentan de que
-   va esto; la imagen solo firma. */
-function signatureCard() {
-  return h(
-    'div',
-    { style: { ...base, alignItems: 'center', justifyContent: 'center', padding: '80px' } },
-    h('div', { style: { display: 'flex', fontSize: 96, letterSpacing: '-0.03em' } }, SITE),
-  );
+function asciiCard(request, cache) {
+  return new Response(null, {
+    status: 302,
+    headers: { Location: new URL(ASCII_CARD, request.url).href, 'Cache-Control': cache },
+  });
 }
 
 /** El titulo encoge con el largo: uno de cuarenta letras a 80 px no cabe. */
@@ -177,18 +132,8 @@ function shareCard(meta) {
 
 export default async function handler(request) {
   const params = readShareParams(new URL(request.url).searchParams);
+  if (!params.id && !params.trackId) return asciiCard(request, 'public, max-age=3600, s-maxage=86400');
   const fonts = await loadInter();
-
-  if (!params.id && !params.trackId) {
-    // La del sitio: la firma en ASCII. Sin la mono, la de siempre.
-    const mono = await loadMono();
-    return new ImageResponse(mono ? asciiCard() : signatureCard(), {
-      width: 1200,
-      height: 630,
-      fonts: [...(fonts || []), ...(mono ? [mono] : [])],
-      headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
-    });
-  }
 
   const meta = await describeShare(params);
   /* La tarjeta genérica para un enlace que no es «mi mes» quiere decir que
@@ -196,7 +141,10 @@ export default async function handler(request) {
      playlist con la imagen equivocada en WhatsApp y redes todo ese tiempo, así
      que se guarda cinco minutos y se vuelve a intentar. */
   const fellBack = meta.kind === 'site' && params.kind !== 'me';
-  return new ImageResponse(meta.kind === 'site' ? signatureCard() : shareCard(meta), {
+  if (meta.kind === 'site') {
+    return asciiCard(request, fellBack ? 'public, max-age=300, s-maxage=300' : 'public, max-age=3600, s-maxage=86400');
+  }
+  return new ImageResponse(shareCard(meta), {
     width: 1200,
     height: 630,
     fonts,

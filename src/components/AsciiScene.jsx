@@ -76,6 +76,9 @@ function center(text, cols) {
 /* Sin nada sonando: la firma, gigante y en arcoíris sobre «letra», latiendo
    a un pulso inventado (120 por minuto) para que la pantalla no quede muerta. */
 const IDLE_NAME = 'Manu A. Martínez';
+/* /ascii?poster: solo el campo, sin controles ni textos. Es de donde sale la
+   imagen de previsualización del sitio (public/og-ascii.png). */
+const POSTER = typeof location !== 'undefined' && new URLSearchParams(location.search).has('poster');
 const IDLE_BEAT_MS = 500;
 const IDLE_BACKGROUND = BACKGROUNDS.find((b) => b.id === 'letra') || BACKGROUNDS[0];
 
@@ -302,7 +305,7 @@ export default function AsciiScene({
       const rows = Math.floor(height / lineH);
 
       // El campo llega hasta el progreso; debajo quedan volumen, progreso y ayuda.
-      const fieldEnd = rows - 3;
+      const fieldEnd = POSTER ? rows : rows - 3;
       const top = 4; // título, artista y un respiro
       const room = Math.max(4, fieldEnd - top - 1);
       // La portada es cuadrada en píxeles, no en celdas: las celdas son altas.
@@ -805,6 +808,8 @@ export default function AsciiScene({
 
       }
 
+      if (POSTER) return;
+
       /* Sin nada sonando, la invitación bien a la vista, debajo del nombre y
          latiendo despacio. */
       if (idle) {
@@ -891,7 +896,7 @@ export default function AsciiScene({
   }, []);
 
   return (
-    <div className="ascii" role="dialog" aria-modal="true" aria-label="Visualizador ASCII">
+    <div className={POSTER ? 'ascii ascii--poster' : 'ascii'} role="dialog" aria-modal="true" aria-label="Visualizador ASCII">
       <canvas
         ref={canvasRef}
         className="ascii__canvas"
