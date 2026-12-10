@@ -11,5 +11,14 @@
       "maxDuration": 30
     }
   },
-  "rewrites": [{ "source": "/admin", "destination": "/admin.html" }]
+  "rewrites": [
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/ascii",
+      "destination": "/index.html"
+    }
+  ]
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AsciiScene from './components/AsciiScene.jsx';
 import Backdrop from './components/Backdrop.jsx';
 import Cover from './components/Cover.jsx';
 import EndCard from './components/EndCard.jsx';
@@ -73,6 +74,11 @@ import useUrlSync from './hooks/useUrlSync.js';
 const VIEW_KEY = 'song-gallery:view:v2';
 const INTRO_KEY = 'song-gallery:intro-seen'; // lo escribe Splash; aqui solo se consulta
 const TOUR_KEY = 'song-gallery:tour-seen';
+
+/* /ascii es la misma app con el visualizador abierto: así la música no se corta
+   al entrar ni al salir. Vercel sirve index.html en esa ruta (vercel.json). */
+const ASCII_PATH = '/ascii';
+const isAsciiPath = () => location.pathname.replace(/\/+$/, '') === ASCII_PATH;
 const HEARD_AFTER_MS = 10_000;
 const RADIO_HOP = 4; // canciones de cada fuente antes de que la radio salte a otra
 
@@ -180,6 +186,8 @@ export default function App() {
      enteros. */
   const [showSplash, setShowSplash] = useState(() => {
     if (new URLSearchParams(location.search).has('intro')) return true;
+    // Quien entra directo a /ascii viene a eso: el saludo queda para otra visita.
+    if (isAsciiPath()) return false;
     if (isHardReload()) return true;
     try {
       return !localStorage.getItem(INTRO_KEY);
@@ -253,6 +261,7 @@ export default function App() {
   /* El juego usa el mismo motor. Mientras esta abierto la lista no avanza sola
      ni atiende al teclado. */
   const [quizOpen, setQuizOpen] = useState(() => new URLSearchParams(location.search).has('juego'));
+  const [asciiOpen, setAsciiOpen] = useState(isAsciiPath);
   const { setVolume, nudgeVolume, toggleMute } = player;
 
   /* ---------- Carga de la fuente (playlist o album) ---------- */
@@ -662,6 +671,28 @@ export default function App() {
     startTrack(first);
   }, [playingIndex, toggle, findPlayable, startTrack]);
 
+  /* ---------- /ascii ---------- */
+
+  /* La ruta se cambia con replaceState, como ?juego: abrir y cerrar no deja
+     entradas en el historial, y recargar en /ascii vuelve a abrirlo. */
+  const openAscii = useCallback(() => {
+    trackEvent('ascii_open');
+    setNowOpen(false);
+    setAsciiOpen(true);
+    const url = new URL(location.href);
+    url.pathname = ASCII_PATH;
+    history.replaceState(null, '', url);
+  }, []);
+
+  const closeAscii = useCallback(() => {
+    setAsciiOpen(false);
+    if (isAsciiPath()) {
+      const url = new URL(location.href);
+      url.pathname = '/';
+      history.replaceState(null, '', url);
+    }
+  }, []);
+
   /* ---------- Juego ---------- */
 
   const openQuiz = useCallback(() => {
@@ -859,7 +890,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (tourChecked.current || !data || showSplash) return;
+    // Con /ascii abierto, el tutorial espera a que se vuelva a la lista.
+    if (tourChecked.current || !data || showSplash || asciiOpen) return;
     tourChecked.current = true;
 
     const forced = new URLSearchParams(location.search).has('tutorial') || isHardReload();
@@ -870,7 +902,7 @@ export default function App() {
       /* modo privado: sale esta vez, y no hay donde recordar que salio */
     }
     setShowTour(true);
-  }, [data, showSplash]);
+  }, [data, showSplash, asciiOpen]);
 
   /* Las tarjetas, solo de lo que esta encendido: contar algo que no aparece
      es peor que no contarlo. */
@@ -935,6 +967,21 @@ export default function App() {
       return;
     }
     if (quizOpen) return;
+    if (asciiOpen) {
+      // Los gestos de reproducción siguen; la lista, que no se ve, no.
+      if (event.key === ' ') {
+        event.preventDefault();
+        handlePlayAll();
+      } else if (bare(event) && event.key === 'n') skip(1);
+      else if (bare(event) && event.key === 'p') skip(-1);
+      else if (bare(event) && event.key === 'a') closeAscii();
+      else if (bare(event) && event.key === 'm') toggleMute();
+      else if (bare(event) && (event.key === '+' || event.key === '=')) nudgeVolume(0.1);
+      else if (bare(event) && event.key === '-') nudgeVolume(-0.1);
+      else if (event.key === 'ArrowRight' && player.trackId) seek(getPosition() + 5);
+      else if (event.key === 'ArrowLeft' && player.trackId) seek(getPosition() - 5);
+      return;
+    }
     if (showKeys || nowOpen) {
       /* Con la vista grande abierta siguen valiendo los gestos de reproduccion;
          moverse por una lista que no se ve, no. */
@@ -1027,6 +1074,10 @@ export default function App() {
       case 'g':
         if (!bare(event)) break;
         openQuiz();
+        break;
+      case 'a':
+        if (!bare(event)) break;
+        openAscii();
         break;
       case 'h':
         if (!bare(event)) break;
@@ -1529,6 +1580,23 @@ export default function App() {
             if (first !== -1) startTrack(first);
           }}
           onClose={() => setEnded(false)}
+        />
+      ) : null}
+
+      {asciiOpen ? (
+        <AsciiScene
+          track={currentTrack}
+          sourceName={data?.name || null}
+          isPlaying={player.isPlaying}
+          duration={player.duration}
+          subscribePosition={player.subscribePosition}
+          reducedMotion={reducedMotion}
+          volume={player.volume}
+          muted={player.muted}
+          onVolume={setVolume}
+          onToggleMute={toggleMute}
+          onToggle={handlePlayAll}
+          onClose={closeAscii}
         />
       ) : null}
 

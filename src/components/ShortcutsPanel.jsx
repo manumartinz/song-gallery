@@ -12,6 +12,7 @@ const SHORTCUTS = [
   ['r', 'Radio: todo al azar'],
   ['f', 'Ahora suena, a pantalla completa'],
   ['g', 'Adiviná la canción'],
+  ['a', 'La que suena, en ASCII'],
   ['h', 'Cómo funciona la web'],
   ['/', 'Buscar'],
   ['+  −  ·  m', 'Volumen y silencio'],

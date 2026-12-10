@@ -5340,3 +5340,62 @@ body.is-modal .drawer {
     animation: none;
   }
 }
+
+/* ---------- /ascii ---------- */
+
+/* Encima de todo, incluido el fondo difuminado: el lienzo es opaco y la
+   página se retira con body.is-now, como en «Ahora suena». */
+.ascii {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #07070a;
+  animation: now-in var(--dur-slow) var(--ease-out);
+}
+
+.ascii__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.ascii__close {
+  position: absolute;
+  top: calc(6px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right));
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: #f4f1ea;
+  font: 600 14px/1 ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.ascii__close:hover,
+.ascii__close:focus-visible {
+  opacity: 1;
+}
+
+/* El volumen se dibuja en el lienzo; estos dos son los mandos de verdad,
+   transparentes y colocados encima de sus celdas desde AsciiScene. */
+.ascii__mute,
+.ascii__range {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ascii__mute:focus-visible,
+.ascii__range:focus-visible {
+  opacity: 1;
+  outline: 1px solid #f4f1ea;
+  outline-offset: 2px;
+  appearance: none;
+  -webkit-appearance: none;
+}
