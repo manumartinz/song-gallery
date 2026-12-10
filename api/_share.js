@@ -161,11 +161,15 @@ export function shareJsonLd(meta, url) {
 /**
  * Reescribe en el HTML las etiquetas de la tarjeta. Cambia el contenido de las
  * que ya hay, no añade: index.html sigue siendo la única fuente de cuáles son.
+ *
+ * Los reemplazos van con función y no con texto: en un texto, `$&`, `` $` `` o
+ * `$'` dentro del nombre de una playlist se expandirían y meterían trozos del
+ * propio HTML en la tarjeta.
  */
 export function injectMeta(html, { title, description, url, image, jsonLd }) {
   const set = (attr, key, value) => {
     const pattern = new RegExp(`(<meta\\s+${attr}="${key}"\\s+content=")[^"]*(")`, 'i');
-    html = html.replace(pattern, `$1${escapeAttr(value)}$2`);
+    html = html.replace(pattern, (_, open, close) => open + escapeAttr(value) + close);
   };
 
   set('property', 'og:title', title);
@@ -174,17 +178,23 @@ export function injectMeta(html, { title, description, url, image, jsonLd }) {
   if (url) {
     set('property', 'og:url', url);
     // Cada playlist, disco o cancion es su propia pagina, no un duplicado de la portada.
-    html = html.replace(/(<link\s+rel="canonical"\s+href=")[^"]*(")/i, `$1${escapeAttr(url)}$2`);
+    html = html.replace(
+      /(<link\s+rel="canonical"\s+href=")[^"]*(")/i,
+      (_, open, close) => open + escapeAttr(url) + close,
+    );
   }
   if (image) set('property', 'og:image', image);
-  html = html.replace(/<title>[^<]*<\/title>/i, `<title>${escapeAttr(title)}</title>`);
+  html = html.replace(/<title>[^<]*<\/title>/i, () => `<title>${escapeAttr(title)}</title>`);
   if (jsonLd) {
     // `<` escapado: un titulo con "</script>" no puede cerrar la etiqueta.
     const data = JSON.stringify({ '@context': 'https://schema.org', ...jsonLd }).replace(
       /</g,
       '\\u003c',
     );
-    html = html.replace('</head>', `<script type="application/ld+json">${data}</script></head>`);
+    html = html.replace(
+      '</head>',
+      () => `<script type="application/ld+json">${data}</script></head>`,
+    );
   }
   return html;
 }

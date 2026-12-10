@@ -64,12 +64,9 @@ export default async function handler(req, res) {
     const ipKey = `rl:rec:ip:${ip}`;
     const globalKey = `rl:rec:all:${today}`;
 
-    // Todo en un solo viaje a Redis.
-    const [sent, , global] = await kvPipeline([
+    const [sent] = await kvPipeline([
       ['INCR', ipKey],
       ['EXPIRE', ipKey, String(PAUSE), 'NX'],
-      ['INCR', globalKey],
-      ['EXPIRE', globalKey, String(DAY), 'NX'],
     ]);
 
     if (Number(sent) > PER_IP) {
@@ -77,9 +74,16 @@ export default async function handler(req, res) {
         .status(429)
         .json({ error: `Ya me mandaste ${PER_IP}. ¡Gracias! En unas horas podés mandarme más.` });
     }
-    // Con la última del cupo, la pausa empieza a contar desde ahora y no desde
-    // la primera: si no, quien las espacia casi no tendría pausa.
-    if (Number(sent) === PER_IP) await kvPipeline([['EXPIRE', ipKey, String(PAUSE)]]);
+
+    /* El techo global se cuenta DESPUÉS del cupo por IP: si no, alguien ya
+       cortado podía seguir insistiendo y gastar el cupo del día de todos.
+       Con la última del cupo, la pausa empieza a contar desde ahora y no desde
+       la primera: si no, quien las espacia casi no tendría pausa. */
+    const [global] = await kvPipeline([
+      ['INCR', globalKey],
+      ['EXPIRE', globalKey, String(DAY), 'NX'],
+      ...(Number(sent) === PER_IP ? [['EXPIRE', ipKey, String(PAUSE)]] : []),
+    ]);
     if (Number(global) > GLOBAL_DAY) {
       logError('recommend', { status: 429, message: 'techo diario global alcanzado' });
       return res

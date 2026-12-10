@@ -13,7 +13,7 @@
  */
 import { pickArt } from './_normalize.js';
 import { logError } from './_log.js';
-import { userConfigured, userToken } from './_user.js';
+import { userConfigured, userFetch } from './_user.js';
 
 const API = 'https://api.spotify.com/v1/me/player';
 
@@ -39,22 +39,19 @@ export default async function handler(req, res) {
   }
 
   try {
-    const token = await userToken();
-    const headers = { Authorization: `Bearer ${token}` };
-
-    const current = await fetch(`${API}/currently-playing`, { headers });
-    let now = null;
-    if (current.status === 200) {
-      const json = await current.json();
-      now = toNow(json.item, Boolean(json.is_playing));
-    }
+    /* Por userFetch y no con fetch a mano: si Spotify invalida el token antes
+       de tiempo, userFetch lo tira y pide otro en el primer 401. A mano se
+       seguía usando el viejo hasta su caducidad y esto callaba una hora. */
+    const current = await userFetch(`${API}/currently-playing`);
+    let now = current ? toNow(current.item, Boolean(current.is_playing)) : null;
 
     // En pausa o sin nada: lo último que sonó.
     if (!now || !now.playing) {
-      const recent = await fetch(`${API}/recently-played?limit=1`, { headers });
-      if (recent.ok) {
-        const json = await recent.json();
-        now = now || toNow(json.items?.[0]?.track, false);
+      try {
+        const recent = await userFetch(`${API}/recently-played?limit=1`);
+        now = now || toNow(recent?.items?.[0]?.track, false);
+      } catch {
+        // Sin historial se queda lo que estaba en pausa, si había algo.
       }
     }
 

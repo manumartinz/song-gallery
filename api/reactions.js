@@ -11,7 +11,7 @@
  *
  * Sin Redis configurado el GET responde 204 y la web no enseña los botones.
  */
-import { kvConfigured, kvPipeline, overLimit, readJson } from './_kv.js';
+import { kvConfigured, kvPipeline, overLimit, readJson, sameOrigin } from './_kv.js';
 import { logError } from './_log.js';
 
 const KINDS = ['love', 'new'];
@@ -57,6 +57,13 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
+      // Como en /api/recommend: sólo desde la propia web y con JSON.
+      if (
+        !sameOrigin(req) ||
+        !String(req.headers?.['content-type'] || '').includes('application/json')
+      ) {
+        return res.status(403).json({ error: 'No permitido.' });
+      }
       if (await overLimit(req, 'reactions', 60, 600)) {
         return res.status(429).json({ error: 'Demasiadas reacciones seguidas.' });
       }
@@ -65,6 +72,10 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Reacción no válida.' });
       }
       const [value] = await kvPipeline([['HINCRBY', key(id), kind, undo ? '-1' : '1']]);
+      /* Un «deshacer» de más no puede dejar el contador bajo cero: el GET lo
+         mostraría como 0 y los «me gustó» reales que lleguen después no se
+         verían hasta compensar el agujero. */
+      if (Number(value) < 0) await kvPipeline([['HSET', key(id), kind, '0']]);
       return res.status(200).json({ id, kind, count: Math.max(0, Number(value) || 0) });
     }
 

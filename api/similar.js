@@ -32,6 +32,7 @@ import { bestMatch, checkCandidates, SIMILAR, songKey } from './_similar.js';
 
 const DAY = 86_400;
 const PICKS_TTL = 30 * DAY;
+const EMPTY_TTL = 3600; // una tanda vacía: ver freshPicks
 const PER_IP_HOUR = 20;
 const GLOBAL_DAY = 300;
 
@@ -122,7 +123,13 @@ async function freshPicks(id) {
   const exclude = new Set([id, ...catalog.map((entry) => entry.id)]);
   const picks = await resolveCandidates(candidates, exclude);
 
-  const commands = [['SET', picksKey(id), JSON.stringify({ picks }), 'EX', String(PICKS_TTL)]];
+  /* Una tanda vacía (la IA dio títulos que Spotify no encuentra, o la búsqueda
+     falló un momento) se guarda sólo una hora, para no volver a gastar una
+     llamada en cada visita pero sin dejar la canción sin parecidas un mes. Y
+     con NX, para que un «más» vacío no pise la tanda buena que ya había. */
+  const commands = picks.length
+    ? [['SET', picksKey(id), JSON.stringify({ picks }), 'EX', String(PICKS_TTL)]]
+    : [['SET', picksKey(id), JSON.stringify({ picks }), 'EX', String(EMPTY_TTL), 'NX']];
   if (picks.length) {
     commands.push(
       ['LPUSH', seenKey(id), ...picks.map((pick) => `${pick.title} — ${pick.artist}`)],

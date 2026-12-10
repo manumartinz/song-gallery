@@ -28,14 +28,21 @@ async function fetchJson(url) {
   }
 }
 
-/** Normaliza para comparar titulos: sin acentos, sin parentesis, sin sufijos de edicion. */
-function normalize(text) {
+/**
+ * Normaliza para comparar titulos: sin acentos, sin parentesis, sin sufijos de edicion.
+ *
+ * El sufijo se corta s\u00f3lo si hay algo antes (el `\s+`): un t\u00edtulo que EMPIEZA
+ * por una de esas palabras, como \u00abWith or Without You\u00bb, se quedaba en '' y
+ * ninguna b\u00fasqueda por texto pod\u00eda coincidir.
+ */
+export function normalize(text) {
   return String(text || '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\(.*?\)|\[.*?\]/g, ' ')
-    .replace(/\b(feat|ft|featuring|with|remaster(ed)?|radio edit|single version|deluxe)\b.*/g, ' ')
+    .trim()
+    .replace(/\s+\b(feat|ft|featuring|with|remaster(ed)?|radio edit|single version|deluxe)\b.*/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }

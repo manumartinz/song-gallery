@@ -60,20 +60,26 @@ export default async function handler(req, res) {
       fetchAllItems(playlistId),
     ]);
 
-    // Fuera episodios de podcast, temas locales y huecos de temas retirados.
-    const entries = items.filter(
-      (item) => item?.track && item.track.id && item.track.type === 'track' && !item.track.is_local,
-    );
+    /* Fuera episodios de podcast, temas locales y huecos de temas retirados.
+       Cada pista se queda con su posicion en Spotify (`at`): /api/previews pide
+       por offsets de Spotify, y sin ella el cliente pedia por la posicion ya
+       filtrada y las ultimas de la lista nunca recibian su preview. */
+    const entries = items
+      .map((item, at) => ({ ...item, at }))
+      .filter(
+        (item) => item.track && item.track.id && item.track.type === 'track' && !item.track.is_local,
+      );
 
     const artistDetails = await fetchArtistDetails(entries.map((e) => e.track.artists?.[0]?.id));
 
-    const tracks = entries.map((entry) =>
-      normalizeTrack(
+    const tracks = entries.map((entry) => ({
+      ...normalizeTrack(
         entry.track,
         artistDetails.get(entry.track.artists?.[0]?.id),
         entry.added_at || null,
       ),
-    );
+      at: entry.at,
+    }));
 
     /* Cache en el edge de Vercel: las visitas repetidas ni tocan Spotify. Corta
        a propósito: con una hora (y un día en stale) las canciones añadidas en

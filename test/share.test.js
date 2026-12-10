@@ -64,6 +64,14 @@ describe('injectMeta', () => {
     const out = injectMeta(html, { title: 'A "b" <c>', description: 'd' });
     expect(out).toContain('<title>A &quot;b&quot; &lt;c&gt;</title>');
   });
+
+  it('deja tal cual un nombre con $` o $\' en vez de meter trozos del HTML', () => {
+    const name = "Mix $` $' $&";
+    const out = injectMeta(html, { title: name, description: name, jsonLd: { name } });
+    expect(out).toContain("<title>Mix $` $' $&amp;</title>");
+    expect(out).toContain('"name":"Mix $` $\' $&"');
+    expect(out.length).toBeLessThan(html.length + 600);
+  });
 });
 
 describe('rgbToHex', async () => {

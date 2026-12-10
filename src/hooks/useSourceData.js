@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { cachePlaylist, fetchPreviews, fetchSource } from '../lib/api.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchPreviews, fetchSource } from '../lib/api.js';
 import { mergePreviews } from '../lib/sources.js';
 
 const PREVIEW_CHUNK = 40; // tramo con el que se van pidiendo los previews
+
+/* Offset en Spotify de la pista `index` de la lista. /api/playlist lo manda en
+   `at` porque descarta locales y retiradas, y entonces las posiciones dejan de
+   coincidir. Los albumes y las selecciones no lo traen: ahi es el indice. */
+const rawOffset = (tracks, index) => tracks?.[index]?.at ?? index;
 
 /**
  * Carga la fuente abierta (playlist o album) y le va resolviendo los previews.
@@ -23,6 +28,9 @@ export default function useSourceData({ kind, id, trackLimit, onReset }) {
      no cambia y sin esto el efecto no se enteraria. */
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  /* Para que resolveNow lea las pistas actuales sin rehacerse con cada tramo. */
+  const dataRef = useRef(null);
+  dataRef.current = data;
 
   useEffect(() => {
     const source = { kind, id };
@@ -54,8 +62,8 @@ export default function useSourceData({ kind, id, trackLimit, onReset }) {
 
          El tope de las pegadas entra tambien aqui: si solo se enseñan 49, pedir
          previews de la 50 en adelante es gastar por gusto. */
-      const total = Math.min(payload.trackCount ?? payload.tracks.length, trackLimit);
-      let merged = payload;
+      const shown = Math.min(payload.trackCount ?? payload.tracks.length, trackLimit);
+      const total = shown ? rawOffset(payload.tracks, shown - 1) + 1 : 0;
 
       for (let offset = 0; offset < total; offset += PREVIEW_CHUNK) {
         if (controller.signal.aborted) return;
@@ -66,7 +74,6 @@ export default function useSourceData({ kind, id, trackLimit, onReset }) {
           });
           if (controller.signal.aborted) return;
 
-          merged = mergePreviews(merged, previews);
           setData((prev) => (prev && prev.id === payload.id ? mergePreviews(prev, previews) : prev));
         } catch (cause) {
           if (controller.signal.aborted || cause.name === 'AbortError') return;
@@ -77,9 +84,8 @@ export default function useSourceData({ kind, id, trackLimit, onReset }) {
           if (cause.status === 429) return;
         }
       }
-
-      // Completa: se cachea ya fusionada para que la proxima visita no repita.
-      if (!controller.signal.aborted) cachePlaylist(source, merged);
+      /* No se vuelve a cachear al terminar: fetchSource ya guardó la metadata,
+         y los previews no se guardan porque sus URLs firmadas caducan. */
     };
 
     fetchSource(source, { signal: controller.signal })
@@ -108,7 +114,8 @@ export default function useSourceData({ kind, id, trackLimit, onReset }) {
       try {
         // Ventana alrededor del indice: como se cruza por id, basta con que la
         // pista caiga dentro aunque el offset de Spotify no cuadre exacto.
-        const previews = await fetchPreviews({ kind, id }, Math.max(0, index - 2), 10);
+        const offset = rawOffset(dataRef.current?.tracks, index);
+        const previews = await fetchPreviews({ kind, id }, Math.max(0, offset - 2), 10);
         setData((prev) => (prev ? mergePreviews(prev, previews) : prev));
       } catch {
         // Da igual: el recorrido secuencial acabara cubriendola.

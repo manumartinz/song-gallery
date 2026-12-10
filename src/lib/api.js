@@ -229,16 +229,3 @@ export async function fetchPreviews({ kind, id }, offset, limit, { signal } = {}
   return Array.isArray(body.previews) ? body.previews : [];
 }
 
-/**
- * Reescribe la entrada cacheada conservando SOLO la metadata.
- *
- * Las URLs de preview van firmadas y caducan a los ~15 minutos, asi que
- * guardarlas seria servir enlaces muertos a quien vuelva: la playlist cargaria
- * pero no sonaria ni una cancion. Se cachea lo caro (los datos de Spotify) y
- * los audios se vuelven a resolver, que es rapido.
- */
-export function cachePlaylist({ kind, id }, data) {
-  const tracks = data.tracks.map(({ previewUrl, previewSource, ...rest }) => rest);
-  writeCache(kind, id, { ...data, tracks });
-}
-

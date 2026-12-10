@@ -169,13 +169,17 @@ export async function playlistItems() {
   const recs = await listRecs();
   const byTrack = new Map(recs.filter((rec) => rec.trackId).map((rec) => [rec.trackId, rec]));
 
+  /* `position` es el lugar en la lista que ve /admin; `raw`, el que tiene en
+     Spotify contando locales y retiradas, que no salen. moveItem necesita el
+     segundo: Spotify cuenta todas. */
   return items
-    .map((item) => item?.track || item?.item)
-    .filter((track) => track?.id)
-    .map((track, position) => {
+    .map((item, raw) => ({ track: item?.track || item?.item, raw }))
+    .filter(({ track }) => track?.id)
+    .map(({ track, raw }, position) => {
       const rec = byTrack.get(track.id);
       return {
         position,
+        raw,
         id: track.id,
         uri: track.uri || `spotify:track:${track.id}`,
         title: track.name,
@@ -221,10 +225,17 @@ export async function removeItem(trackId) {
 
 /** Mueve la canción de la posición `from` a `to` (índices desde 0). */
 export async function moveItem(from, to) {
-  const total = (await playlistItems()).length;
   if (!Number.isInteger(from) || !Number.isInteger(to)) throw new Error('Posición no válida.');
+  const items = await playlistItems();
+  const total = items.length;
   if (from < 0 || to < 0 || from >= total || to >= total || from === to) return;
-  /* Spotify inserta "antes de": para bajar una hay que apuntar a la de
+  /* Las posiciones llegan como las ve /admin y se traducen a las de Spotify.
+     Spotify inserta "antes de": para bajar una hay que apuntar a la de
      después de su destino. */
-  await itemsCall('PUT', '', { range_start: from, insert_before: to > from ? to + 1 : to });
+  const start = items[from].raw;
+  const target = items[to].raw;
+  await itemsCall('PUT', '', {
+    range_start: start,
+    insert_before: to > from ? target + 1 : target,
+  });
 }
