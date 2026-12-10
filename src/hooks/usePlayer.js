@@ -373,6 +373,9 @@ export default function usePlayer({ onEnded, crossfade = true } = {}) {
 
   const toggle = useCallback(() => {
     const engine = engineRef.current;
+    /* Mientras carga el tema nuevo, el deck activo todavía es el del anterior:
+       alternar pausaba o reanudaba ESE, no el que se acaba de pedir. */
+    if (statusRef.current.loading) return;
     if (engine.active === -1) return;
     const deck = engine.decks[engine.active];
     if (!deck.src) return;

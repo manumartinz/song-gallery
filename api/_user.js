@@ -45,8 +45,16 @@ async function refresh() {
   return cached;
 }
 
+/* La renovación en curso, si hay una: los pedidos que llegan a la vez con el
+   token vencido esperan a la misma en vez de pedir uno cada uno. */
+let pending = null;
+
 async function current() {
-  return cached && cached.expiresAt > Date.now() ? cached : refresh();
+  if (cached && cached.expiresAt > Date.now()) return cached;
+  pending ??= refresh().finally(() => {
+    pending = null;
+  });
+  return pending;
 }
 
 export async function userToken() {

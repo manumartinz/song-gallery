@@ -86,9 +86,16 @@ async function requestToken() {
   return cachedToken.value;
 }
 
+/* La renovación en curso, si hay una: los pedidos que llegan a la vez con el
+   token vencido (un tramo de 40 previews, por ejemplo) esperan a la misma. */
+let pendingToken = null;
+
 async function getToken() {
   if (cachedToken && cachedToken.expiresAt > Date.now()) return cachedToken.value;
-  return requestToken();
+  pendingToken ??= requestToken().finally(() => {
+    pendingToken = null;
+  });
+  return pendingToken;
 }
 
 /**

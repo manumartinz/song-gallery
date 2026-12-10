@@ -10,18 +10,12 @@
  * Ojo: las respuestas servidas por la cache del edge NUNCA llegan aqui, asi que
  * el visitante normal apenas gasta cupo.
  */
+import { clientIp } from './_kv.js';
 
 const WINDOW_MS = 10 * 60 * 1000; // 10 minutos
 const MAX_HITS = 60; // ~10 cargas de playlist completas por ventana
 
 const hits = new Map(); // ip -> { count, resetAt }
-
-/** Vercel pone la IP real en x-forwarded-for; en local vale cualquier cosa. */
-function clientIp(req) {
-  const forwarded = req.headers?.['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded) return forwarded.split(',')[0].trim();
-  return req.socket?.remoteAddress || 'local';
-}
 
 /**
  * Devuelve true si la peticion se ha atendido con un 429. Quien llama debe
