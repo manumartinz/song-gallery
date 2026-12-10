@@ -42,10 +42,31 @@ function ensureGraph() {
     analyser.smoothingTimeConstant = 0.72;
     analyser.connect(context.destination);
 
+    /* Rama aparte para el beat de /ascii: solo lo que pasa por debajo de
+       150 Hz (el bombo), leído en crudo. El analizador de arriba no sirve para
+       esto: con fftSize 128 todos los graves caen en un mismo casillero, viene
+       suavizado y se satura, así que la línea de bajo tapa al bombo. Termina
+       en una ganancia a cero conectada a la salida para que el navegador la
+       procese sin que suene dos veces. */
+    const lowpass = context.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 150;
+    const beat = context.createAnalyser();
+    beat.fftSize = 2048; // ~46 ms: cubre el hueco entre dos cuadros
+    beat.smoothingTimeConstant = 0;
+    const sink = context.createGain();
+    sink.gain.value = 0;
+    analyser.connect(lowpass);
+    lowpass.connect(beat);
+    beat.connect(sink);
+    sink.connect(context.destination);
+
     graph = {
       context,
       analyser,
       bins: new Uint8Array(analyser.frequencyBinCount),
+      beat,
+      wave: new Float32Array(beat.fftSize),
       gains: new Map(), // deck -> su GainNode
     };
     return graph;
@@ -183,4 +204,19 @@ export function readLevels() {
   }
 
   return total > 0.002 ? levels : null;
+}
+
+/**
+ * Energía de los graves (RMS por debajo de 150 Hz) en los últimos ~46 ms, o
+ * null si no hay grafo o llega todo a cero (Safari de iOS). Es la materia
+ * prima del detector de beat de /ascii.
+ */
+export function readBeatEnergy() {
+  if (!graph?.beat) return null;
+  const { beat, wave } = graph;
+  beat.getFloatTimeDomainData(wave);
+  let sum = 0;
+  for (let i = 0; i < wave.length; i += 1) sum += wave[i] * wave[i];
+  const rms = Math.sqrt(sum / wave.length);
+  return rms > 1e-5 ? rms : null;
 }

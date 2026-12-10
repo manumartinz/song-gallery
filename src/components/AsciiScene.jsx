@@ -1,18 +1,18 @@
 import { useEffect, useRef } from 'react';
-import { readSpectrum } from '../lib/analyser.js';
+import { readBeatEnergy, readSpectrum } from '../lib/analyser.js';
+import { BACKGROUNDS, isBright } from '../lib/asciiBackgrounds.js';
 import { formatSeconds } from '../lib/format.js';
 
 /**
  * /ascii: la canción que suena, dibujada con caracteres y movida por el audio.
  *
- *  - En el centro, la portada en ASCII: cada celda elige su carácter por la
- *    luz de ese trozo de la portada, y el color sale de la propia portada.
- *    Los graves la recorren en ondas desde el centro y los agudos la rompen
- *    en líneas desplazadas, como una señal que se pierde.
- *  - Alrededor, un campo de puntos que late con los graves. Cada golpe fuerte
- *    de bajo suelta un anillo que se abre hacia los bordes.
- *  - Abajo, el espectro en barras de `#` con el pico que cae despacio, y la
- *    barra de progreso.
+ *  - En el centro, la portada en ASCII, quieta: cada celda elige su carácter
+ *    por la luz de ese trozo de la portada, y el color sale de la propia
+ *    portada. Lo que se mueve con la música es solo el fondo.
+ *  - Alrededor, uno de los fondos de lib/asciiBackgrounds.js (ondas, plasma,
+ *    fuego, terreno, letra). Cada canción nueva trae el siguiente, y `b` también.
+ *  - Abajo, solo el progreso y el volumen. El espectro se analiza (es lo que
+ *    mueve todo lo demás) pero no se dibuja en barras.
  *
  * Todo se pinta por filas: una llamada a fillText por fila en vez de una por
  * carácter. Con una fuente monoespaciada las columnas cuadran solas, y son
@@ -26,9 +26,8 @@ import { formatSeconds } from '../lib/format.js';
  */
 
 const FONT = 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace';
-// De menos a más tinta. Largo para la portada, corto para el campo.
+// De menos a más tinta, para la portada.
 const RAMP = " .'`^\",:;Il!i~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
-const FIELD = ' ..::-=+*';
 const FPS = 30;
 const BG = '#07070a';
 const INK = '#f4f1ea';
@@ -36,11 +35,6 @@ const INK = '#f4f1ea';
 const VOL_BAR = 10; // celdas de la barra de volumen
 
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
-// Ruido determinista por celda y tiempo: para el titileo y los cortes.
-const hash = (a, b) => {
-  const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
 
 /** Luz (0..1) de cada celda de la portada, muestreada a la rejilla. */
 function sampleLuma(image, cols, rows) {
@@ -94,6 +88,18 @@ export default function AsciiScene({
   live.current = { track, sourceName, isPlaying, duration, reducedMotion, volume, muted };
   const position = useRef(0);
   const cover = useRef({ url: null, image: null });
+  // El fondo: cuál toca y cuándo cambió, para el fundido de entrada.
+  const background = useRef({ index: Math.floor(Math.random() * BACKGROUNDS.length), at: -Infinity });
+  const nextBackground = () => {
+    const current = background.current;
+    background.current = { index: (current.index + 1) % BACKGROUNDS.length, at: performance.now() };
+  };
+  const lastTrackId = useRef(track?.id || null);
+  useEffect(() => {
+    const id = track?.id || null;
+    if (id && lastTrackId.current && id !== lastTrackId.current) nextBackground();
+    if (id) lastTrackId.current = id;
+  }, [track?.id]);
 
   useEffect(() => subscribePosition((seconds) => (position.current = seconds)), [subscribePosition]);
 
@@ -120,6 +126,8 @@ export default function AsciiScene({
       if (event.key === 'Escape') {
         event.stopPropagation();
         onClose();
+      } else if (event.key === 'b' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        nextBackground();
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -146,9 +154,46 @@ export default function AsciiScene({
     let accentAt = -Infinity;
     let bassAvg = 0;
     let kickAt = -Infinity;
+    /* Detector de beat, sobre la energía de lo que suena por debajo de 150 Hz
+       (readBeatEnergy). Hay beat cuando esa energía salta bastante por encima
+       de su media del último segundo y venía subiendo: así marca igual en un
+       tema suave que en uno cargado, y un bajo sostenido no cuenta. Corre en
+       cada cuadro del navegador, no solo en los que se dibujan, para no
+       perderse un golpe corto. */
+    const history = [];
+    let energyBefore = 0;
+    let beatAt = -Infinity;
+    let beatPending = false; // lo recoge el próximo cuadro dibujado
+    let hasBeatData = false;
+
+    const listen = (now, props) => {
+      const e = props.track && props.isPlaying && !props.reducedMotion ? readBeatEnergy() : null;
+      hasBeatData = e !== null;
+      if (e === null) {
+        history.length = 0;
+        energyBefore = 0;
+        return;
+      }
+      history.push(e);
+      if (history.length > 70) history.shift(); // ~1 s a 60 fps
+      const mean = history.reduce((a, b) => a + b, 0) / history.length;
+      const spread = Math.sqrt(history.reduce((a, b) => a + (b - mean) ** 2, 0) / history.length);
+      if (
+        history.length > 20 &&
+        e > mean + Math.max(spread * 1.3, mean * 0.22) &&
+        e > energyBefore &&
+        e > 0.004 &&
+        now - beatAt > 250
+      ) {
+        beatAt = now;
+        beatPending = true;
+      }
+      energyBefore = e;
+    };
     const rings = [];
     let smooth = [];
-    let peaks = [];
+    let bgState = null;
+    let bgKey = '';
 
     const measure = () => {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -165,20 +210,21 @@ export default function AsciiScene({
       const cols = Math.floor(width / charW);
       const rows = Math.floor(height / lineH);
 
-      const specH = clamp(Math.round(rows * 0.16), 4, 11);
-      const specTop = rows - specH - 3;
+      // El campo llega hasta el progreso; debajo quedan volumen, progreso y ayuda.
+      const fieldEnd = rows - 3;
       const top = 4; // título, artista y un respiro
-      const room = Math.max(4, specTop - top - 1);
+      const room = Math.max(4, fieldEnd - top - 1);
       // La portada es cuadrada en píxeles, no en celdas: las celdas son altas.
-      const side = Math.min(room * lineH, cols * charW * 0.86);
+      // Un 75% del lugar que hay: centrada, con fondo de sobra alrededor.
+      const side = Math.min(room * lineH, cols * charW * 0.86) * 0.75;
       const coverRows = Math.max(4, Math.floor(side / lineH));
       const coverCols = Math.max(4, Math.round((coverRows * lineH) / charW));
       const coverX = Math.floor((cols - coverCols) / 2);
       const coverY = top + Math.floor((room - coverRows) / 2);
-      const bars = Math.max(8, Math.floor(cols / 3));
+      const bars = Math.max(8, Math.floor(cols / 3)); // bandas del análisis
 
       /* Volumen: «vol [##########] 60%». En pantallas anchas, a la derecha del
-         progreso; en las angostas, en su fila, entre el espectro y el progreso. */
+         progreso; en las angostas, en su fila, justo encima del progreso. */
       const volText = 5 + VOL_BAR + 6; // "vol [" + barra + "] 100%"
       const volWide = cols >= 70;
       const volCol = volWide ? cols - volText - 1 : Math.floor((cols - volText) / 2);
@@ -211,10 +257,9 @@ export default function AsciiScene({
       layer.height = coverRows * lineH;
 
       smooth = new Array(bars).fill(0);
-      peaks = new Array(bars).fill(0);
       grid = {
         width, height, font, charW, lineH, cols, rows, ratio, x0,
-        specH, specTop, coverRows, coverCols, coverX, coverY, bars,
+        fieldEnd, coverRows, coverCols, coverX, coverY, bars,
         volWide, volCol, volRow, volText,
       };
       lumaKey = '';
@@ -226,6 +271,7 @@ export default function AsciiScene({
     const draw = (now) => {
       raf = requestAnimationFrame(draw);
       const props = live.current;
+      listen(now, props);
       const fps = props.reducedMotion ? 12 : FPS;
       if (now - last < 1000 / fps) return;
       const dt = Math.min(0.1, (now - last) / 1000);
@@ -246,7 +292,6 @@ export default function AsciiScene({
             : 0.015;
         // Sube rápido y cae despacio, como un vúmetro.
         smooth[i] += (target - smooth[i]) * (target > smooth[i] ? 0.6 : 0.14);
-        peaks[i] = Math.max(smooth[i], peaks[i] - dt * 0.35);
       }
       const band = (from, to) => {
         const a = Math.floor(bars * from);
@@ -262,7 +307,18 @@ export default function AsciiScene({
 
       // Golpe de bajo: bastante por encima de su media reciente, y no seguidos.
       bassAvg += (bass - bassAvg) * 0.05;
-      if (playing && !props.reducedMotion && bass > 0.35 && bass > bassAvg * 1.35 && now - kickAt > 220) {
+      let kick = false;
+      if (hasBeatData) {
+        kick = beatPending;
+        beatPending = false;
+      } else {
+        /* Sin datos del analizador (iPhone): el detector de siempre, sobre el
+           pulso calculado. */
+        kick = playing && !props.reducedMotion && bass > 0.35 && bass > bassAvg * 1.35 && now - kickAt > 220;
+      }
+      // 1 en el beat y cae en ~200 ms. En iPhone no hay: queda como estaba.
+      const pulse = hasBeatData ? Math.exp(-(now - beatAt) / 120) : 0;
+      if (kick) {
         kickAt = now;
         rings.push({ r: 0, strength: clamp(bass) });
         if (rings.length > 6) rings.shift();
@@ -293,30 +349,67 @@ export default function AsciiScene({
       const cy = coverY + coverRows / 2;
       const aspect = lineH / charW; // una fila mide esto en columnas
       const reach = Math.max(cols, rows * aspect) * 0.55;
-      const amp = 0.1 + energy * 0.95;
 
-      context.fillStyle = accent;
-      context.globalAlpha = 0.55;
-      for (let y = 0; y < g.specTop - 1; y += 1) {
-        let row = '';
+      const pattern = BACKGROUNDS[background.current.index];
+      const key = `${pattern.id}:${cols}x${g.fieldEnd}`;
+      if (key !== bgKey) {
+        bgKey = key;
+        bgState = pattern.init(cols, g.fieldEnd);
+      }
+      const frame = {
+        now,
+        // Con «reducir movimiento», lo que se desplaza solo va más despacio.
+        dt: dt * (props.reducedMotion ? 0.4 : 1),
+        t: phase,
+        bass,
+        mid,
+        treble,
+        energy,
+        kick,
+        pulse,
+        rings,
+        cols,
+        rows: g.fieldEnd,
+        cx,
+        cy,
+        aspect,
+        reach,
+        coverR: coverCols / 2,
+        title: props.track?.title || null,
+      };
+      pattern.step(bgState, frame);
+
+      /* Dos capas por fila: la tenue y la que el fondo marca como fuerte (la
+         cabeza de una gota, una estrella cerca). Entra con un fundido corto. */
+      const fadeIn = clamp((now - background.current.at) / 700);
+      for (let y = 0; y < g.fieldEnd; y += 1) {
+        let dim = '';
+        let strong = '';
         for (let x = 0; x < cols; x += 1) {
           if (hasCover && y >= coverY - 1 && y < coverY + coverRows + 1 && x >= coverX - 2 && x < coverX + coverCols + 2) {
-            row += ' ';
+            dim += ' ';
+            strong += ' ';
             continue;
           }
-          const dx = x - cx;
-          const dy = (y - cy) * aspect;
-          const d = Math.sqrt(dx * dx + dy * dy);
-          let v = (0.5 + 0.5 * Math.sin(d * 0.32 - phase)) * amp * Math.exp(-d / reach);
-          for (const ring of rings) {
-            const off = Math.abs(d - ring.r);
-            if (off < 2.2) v += (1 - off / 2.2) * ring.strength * (1 - ring.r / (reach * 2.2));
+          const cell = pattern.cell(bgState, x, y, frame);
+          if (isBright(cell)) {
+            dim += ' ';
+            strong += cell[1];
+          } else {
+            dim += cell;
+            strong += ' ';
           }
-          // Titileo: unas pocas celdas sueltas, más con los agudos.
-          if (hash(x + y * 131, Math.floor(now / 120)) > 0.996 - treble * 0.01) v += 0.5;
-          row += FIELD[Math.floor(clamp(v) * (FIELD.length - 1))];
         }
-        if (row.trim()) context.fillText(row, x0, y * lineH);
+        context.fillStyle = accent;
+        if (dim.trim()) {
+          // Todo el fondo se enciende en cada beat.
+          context.globalAlpha = clamp(0.55 + pulse * 0.4) * fadeIn;
+          context.fillText(dim, x0, y * lineH);
+        }
+        if (strong.trim()) {
+          context.globalAlpha = 0.95 * fadeIn;
+          context.fillText(strong, x0, y * lineH);
+        }
       }
 
       /* ---------- Portada ---------- */
@@ -335,24 +428,14 @@ export default function AsciiScene({
         layerContext.textBaseline = 'top';
         layerContext.fillStyle = '#fff';
 
-        const tick = Math.floor(now / 70);
+        // Quieta: solo la luz de cada trozo de la portada, sin nada del audio.
         for (let y = 0; y < coverRows; y += 1) {
           let row = '';
           for (let x = 0; x < coverCols; x += 1) {
-            const dx = x - coverCols / 2;
-            const dy = (y - coverRows / 2) * aspect;
-            const d = Math.sqrt(dx * dx + dy * dy);
             const base = lum ? lum[y * coverCols + x] : 0.35 + 0.25 * Math.sin(x * 0.3) * Math.cos(y * 0.4);
-            const wave = props.reducedMotion ? 0 : Math.sin(d * 0.45 - phase * 1.4) * bass * 0.32;
-            const v = clamp(base * (0.75 + energy * 0.5) + wave + mid * 0.08);
-            row += RAMP[Math.floor(v * (RAMP.length - 1))];
+            row += RAMP[Math.floor(clamp(base * 0.95) * (RAMP.length - 1))];
           }
-          // Los agudos cortan filas sueltas y las corren de lado.
-          let shift = 0;
-          if (!props.reducedMotion && playing && hash(y, tick) < treble * 0.22) {
-            shift = Math.round((hash(y + 7, tick) - 0.5) * 2 * (2 + treble * 10));
-          }
-          layerContext.fillText(row, shift * charW, y * lineH);
+          layerContext.fillText(row, 0, y * lineH);
         }
 
         const left = x0 + coverX * charW;
@@ -360,7 +443,7 @@ export default function AsciiScene({
         if (image && lum) {
           layerContext.globalCompositeOperation = 'source-in';
           layerContext.drawImage(image, 0, 0, layer.width, layer.height);
-          context.globalAlpha = clamp(0.8 + energy * 0.4);
+          context.globalAlpha = 1;
         } else {
           layerContext.globalCompositeOperation = 'source-in';
           layerContext.fillStyle = accent;
@@ -388,7 +471,7 @@ export default function AsciiScene({
         };
         const edge = `+${'-'.repeat(inner)}+`;
         const lines = [edge, boxed(''), boxed('nada sonando'), boxed(''), boxed('[espacio] o tocá: reproducir'), boxed(''), edge];
-        const y0 = Math.floor(g.specTop / 2 - lines.length / 2);
+        const y0 = Math.floor(g.fieldEnd / 2 - lines.length / 2);
         context.globalAlpha = 1;
         context.fillStyle = BG;
         const boxX = x0 + Math.floor((cols - edge.length) / 2) * charW;
@@ -400,43 +483,34 @@ export default function AsciiScene({
       /* ---------- Título ---------- */
       context.globalAlpha = 1;
       context.fillStyle = INK;
-      context.fillText(' /ascii', x0, lineH * 0.5);
+      const corner = ` /ascii · ${pattern.label}`;
+      context.fillText(corner, x0, lineH * 0.5);
       if (props.sourceName) {
         // Termina antes de la esquina, donde va el botón de salir.
-        const room = Math.max(0, cols - 8 - 6);
+        const room = Math.max(0, cols - corner.length - 2 - 6);
         const label = props.sourceName.length > room ? `${props.sourceName.slice(0, room - 1)}…` : props.sourceName;
         context.globalAlpha = 0.5;
-        context.fillText(label.padStart(room), x0 + 8 * charW, lineH * 0.5);
+        context.fillText(label.padStart(room), x0 + (corner.length + 2) * charW, lineH * 0.5);
       }
       if (props.track) {
-        context.globalAlpha = 1;
-        context.fillText(center(props.track.title.toUpperCase(), cols), x0, lineH * 1.6);
-        context.globalAlpha = 0.6;
-        context.fillText(center(props.track.artistLine || '', cols), x0, lineH * 2.6);
-      }
-
-      /* ---------- Espectro ---------- */
-      const { specH, specTop } = g;
-      const barW = cols / bars;
-      context.fillStyle = accent;
-      for (let r = 0; r < specH; r += 1) {
-        const level = specH - r; // altura que representa esta fila, en filas
-        let row = '';
-        for (let i = 0; i < bars; i += 1) {
-          const h = smooth[i] * specH;
-          const p = Math.round(peaks[i] * specH);
-          let ch = ' ';
-          if (h >= level) ch = '#';
-          else if (h >= level - 0.5) ch = '=';
-          else if (h >= level - 0.85) ch = '.';
-          else if (p === level && peaks[i] > 0.04) ch = '-';
-          const start = Math.round(i * barW);
-          const end = Math.round((i + 1) * barW);
-          while (row.length < start) row += ' ';
-          row += ch.repeat(Math.max(1, end - start - 1));
-        }
-        context.globalAlpha = 0.45 + 0.55 * (level / specH);
-        context.fillText(row, x0, (specTop + r) * lineH);
+        /* Justo encima del marco de la portada, pegados a ella. Se limpia el
+           campo detrás de cada línea para que los puntos no la ensucien. */
+        const titleRow = Math.max(1, coverY - 3);
+        const lines = [
+          [props.track.title.toUpperCase(), 1],
+          [props.track.artistLine || '', 0.6],
+        ];
+        lines.forEach(([text, alpha], i) => {
+          const line = center(text, cols);
+          const start = line.length - line.trimStart().length;
+          const y = (titleRow + i) * lineH;
+          context.globalAlpha = 1;
+          context.fillStyle = BG;
+          context.fillRect(x0 + (start - 1) * charW, y, (line.trim().length + 2) * charW, lineH);
+          context.globalAlpha = alpha;
+          context.fillStyle = INK;
+          context.fillText(line, x0, y);
+        });
       }
 
       /* ---------- Progreso y ayuda ---------- */
@@ -462,7 +536,7 @@ export default function AsciiScene({
       const touch = window.matchMedia?.('(hover: none)').matches;
       const help = touch
         ? 'tocá para pausar · [x] para salir'
-        : '[espacio] pausa · [n] [p] otra · [<-] [->] 5 s · [+] [-] [m] volumen · [a] o [esc] salir';
+        : '[espacio] pausa · [n] [p] otra · [<-] [->] 5 s · [+] [-] [m] volumen · [b] fondo · [a] o [esc] salir';
       context.fillText(center(help, cols), x0, (rows - 1) * lineH);
     };
 
