@@ -640,7 +640,8 @@ export default function AsciiScene({
         }
         if (low.trim()) {
           // Apenas se enciende con el beat: es textura, no tiene que tapar nada.
-          fieldContext.globalAlpha = clamp(0.2 + pulse * 0.12) * fadeIn;
+          // Sin nada sonando el muro va más apagado: manda el nombre.
+          fieldContext.globalAlpha = clamp(0.2 + pulse * 0.12) * fadeIn * (idle ? 0.4 : 1);
           fieldContext.fillText(low, x0, y * lineH);
         }
         if (dim.trim()) {
@@ -664,7 +665,8 @@ export default function AsciiScene({
         const rainbow = fieldContext.createLinearGradient(x0, 0, x0 + w, h * 0.6);
         const base = (now / 25) % 360;
         for (let i = 0; i <= 6; i += 1) {
-          rainbow.addColorStop(i / 6, `hsl(${(base + i * 60) % 360}, 90%, 64%)`);
+          // Apagado: un arcoíris que se nota pero no encandila.
+          rainbow.addColorStop(i / 6, `hsl(${(base + i * 60) % 360}, 45%, 52%)`);
         }
         fieldContext.fillStyle = rainbow;
         fieldContext.fillRect(0, 0, field.width, field.height);
@@ -803,6 +805,23 @@ export default function AsciiScene({
 
       }
 
+      /* Sin nada sonando, la invitación bien a la vista, debajo del nombre y
+         latiendo despacio. */
+      if (idle) {
+        const touchOnly = window.matchMedia?.('(hover: none)').matches;
+        // Una línea más del ASCII, en la grilla y sin caja, apenas latiendo.
+        const invite = touchOnly ? '> tocá para reproducir_' : '> [espacio] para reproducir_';
+        const line = center(invite, cols);
+        const start = line.length - line.trimStart().length;
+        const y = Math.max(0, g.fieldEnd - 2) * lineH;
+        context.globalAlpha = 1;
+        context.fillStyle = BG;
+        context.fillRect(x0 + (start - 1) * charW, y, (invite.length + 2) * charW, lineH);
+        context.globalAlpha = props.reducedMotion ? 0.6 : 0.45 + 0.2 * Math.sin(now / 600);
+        context.fillStyle = INK;
+        context.fillText(line, x0, y);
+      }
+
       /* ---------- Título ---------- */
       context.globalAlpha = 1;
       context.fillStyle = INK;
@@ -857,7 +876,7 @@ export default function AsciiScene({
       context.globalAlpha = 0.4;
       const touch = window.matchMedia?.('(hover: none)').matches;
       const help = !props.track
-        ? (touch ? 'nada sonando · tocá para reproducir' : 'nada sonando · [espacio] o clic para reproducir · [a] o [esc] salir')
+        ? (touch ? '' : '[a] o [esc] salir')
         : touch
         ? 'izq. anterior · centro pausa · der. siguiente'
         : '[espacio] pausa · [n] [p] otra · [<-] [->] 5 s · [+] [-] [m] volumen · [b] fondo · [a] o [esc] salir';
