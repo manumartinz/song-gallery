@@ -156,7 +156,7 @@ export default function AsciiScene({
        tinte  -> cada zona del fondo toma el color de la parte de la portada
                  que tiene más cerca, como si la portada se derramara.
        eco    -> la portada enorme y tenue detrás de todo.
-       bordes -> sin marco: los bordes de la portada se deshacen en
+       bordes -> los bordes de la portada se deshacen en
                  caracteres que se desprenden hacia el fondo.
      Como los fondos, cambia con cada canción: una combinación al azar de esas
      tres (también ninguna, la portada enmarcada de siempre), sin repetir. */
@@ -577,11 +577,8 @@ export default function AsciiScene({
         }
       }
       const echo = mode.echo && coverImage ? echoLuma : null;
-      /* El hueco que el fondo deja a la portada: con marco, la portada y su
-         marco; con «bordes», justo la portada, para que el fondo la toque. */
+      // Sin marco: el fondo deja libre justo la portada y la toca.
       const crumble = mode.crumble && props.track && !props.reducedMotion;
-      const padX = crumble ? 0 : 2;
-      const padY = crumble ? 0 : 1;
 
       fieldContext.globalCompositeOperation = 'source-over';
       fieldContext.clearRect(0, 0, field.width, field.height);
@@ -597,7 +594,7 @@ export default function AsciiScene({
         let dim = '';
         let strong = '';
         for (let x = 0; x < cols; x += 1) {
-          if (hasCover && y >= coverY - padY && y < coverY + coverRows + padY && x >= coverX - padX && x < coverX + coverCols + padX) {
+          if (hasCover && y >= coverY && y < coverY + coverRows && x >= coverX && x < coverX + coverCols) {
             low += ' ';
             dim += ' ';
             strong += ' ';
@@ -780,7 +777,7 @@ export default function AsciiScene({
           if (!props.reducedMotion && playing && hash(y, tick) < treble * 0.22) {
             shift = Math.round((hash(y + 7, tick) - 0.5) * 2 * (2 + treble * 10));
           }
-          if (crumble && shift) {
+          if (shift) {
             // Sin marco ni margen, correrla dejaría un hueco negro en el borde:
             // la fila da la vuelta.
             const k = ((shift % row.length) + row.length) % row.length;
@@ -804,19 +801,6 @@ export default function AsciiScene({
         }
         context.drawImage(layer, left, topPx);
 
-        // Marco fino alrededor, del color del acento. Con «bordes» no hay:
-        // la portada se deshace hacia el fondo en vez de quedar encerrada.
-        if (!crumble) {
-          context.globalAlpha = 0.5;
-          context.fillStyle = tint;
-          const edge = `+${'-'.repeat(coverCols + 2)}+`;
-          context.fillText(edge, left - 2 * charW, (coverY - 1) * lineH);
-          context.fillText(edge, left - 2 * charW, (coverY + coverRows) * lineH);
-          for (let y = 0; y < coverRows; y += 1) {
-            context.fillText('|', left - 2 * charW, (coverY + y) * lineH);
-            context.fillText('|', left + (coverCols + 1) * charW, (coverY + y) * lineH);
-          }
-        }
       }
 
       /* ---------- Título ---------- */
@@ -831,7 +815,7 @@ export default function AsciiScene({
         if (room >= 2) context.fillText(label, x0 + charW, lineH * 0.5);
       }
       if (props.track) {
-        /* Justo encima del marco de la portada, pegados a ella. Se limpia el
+        /* Justo encima de la portada, pegados a ella. Se limpia el
            campo detrás de cada línea para que los puntos no la ensucien. */
         const titleRow = Math.max(1, coverY - 3);
         const lines = [
