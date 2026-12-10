@@ -1651,6 +1651,19 @@ export default function App() {
       {/* Con el aviso de fin a la vista se retira: ocupan la misma franja. */}
       <NowListening now={ended && !radio ? null : listening} lifted={miniShown} />
 
+      {/* Su pareja a la derecha y a la misma altura: la entrada a /ascii, que
+          en el teléfono no tiene tecla. */}
+      <button
+        type="button"
+        className={`ascii-fab${miniShown ? ' ascii-fab--lifted' : ''}`}
+        onClick={openAscii}
+        aria-label="Ver la que suena en ASCII"
+        title="La que suena, en ASCII (a)"
+        data-no-drag
+      >
+        ascii
+      </button>
+
       {view === 'grid' && similarSeed ? (
         <SimilarDrawer track={similarSeed} onClose={closeSimilar} />
       ) : null}

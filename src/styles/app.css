@@ -4504,7 +4504,8 @@ body.is-now .rail {
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
-  max-width: min(22rem, calc(100vw - 2 * var(--shell-x)));
+  /* Deja lugar al botón de /ascii, que va a la derecha a la misma altura. */
+  max-width: min(22rem, calc(100vw - 2 * var(--shell-x) - 5.2rem));
   padding: 0.35rem 0.85rem 0.35rem 0.35rem;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -4585,6 +4586,56 @@ body.is-modal .listening {
 .listening__artist {
   font-weight: 400;
   color: var(--text-muted);
+}
+
+/* ---------- Botón de /ascii ---------- */
+
+/* Pareja de .listening, abajo a la derecha: misma altura, mismo alto y sube
+   con ella cuando asoma el mini. */
+.ascii-fab {
+  position: fixed;
+  right: var(--shell-x);
+  bottom: calc(1.2rem + env(safe-area-inset-bottom));
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  height: 2.7rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(10, 10, 14, 0.9);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast),
+    border-color var(--dur-fast),
+    background var(--dur-fast),
+    transform var(--dur-fast),
+    bottom var(--dur-mid) var(--ease-out);
+  animation: fade-up var(--dur-slow) var(--ease-out) backwards 1.2s;
+}
+
+.ascii-fab--lifted {
+  bottom: calc(6.2rem + env(safe-area-inset-bottom));
+}
+
+.ascii-fab:hover,
+.ascii-fab:focus-visible {
+  border-color: var(--line-strong);
+  background: rgba(20, 20, 26, 0.96);
+  color: var(--text);
+}
+
+.ascii-fab:active {
+  transform: scale(0.94);
+}
+
+body.is-now .ascii-fab,
+body.is-modal .ascii-fab {
+  visibility: hidden;
 }
 
 /* ---------- Reacciones ---------- */
