@@ -8,6 +8,7 @@ import SimilarPanel from './SimilarPanel.jsx';
 import SplitTitle from './SplitTitle.jsx';
 import { noteFor } from '../config/notes.js';
 import { capitalize, formatDuration, formatFollowers, formatReleaseDate } from '../lib/format.js';
+import SpotifyIcon from './SpotifyIcon.jsx';
 
 /**
  * Una fila de la lista.
@@ -238,6 +239,7 @@ function TrackRow({
                 rel="noreferrer"
                 onClick={(event) => event.stopPropagation()}
               >
+                <SpotifyIcon />
                 Abrir en Spotify
               </a>
             ) : null}

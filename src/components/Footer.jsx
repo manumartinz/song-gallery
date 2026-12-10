@@ -1,5 +1,6 @@
 import useInView from '../hooks/useInView.js';
 import Recommend from './RecommendForm.jsx';
+import SpotifyIcon from './SpotifyIcon.jsx';
 
 /**
  * Cierre al final del scroll. No es una barra fija: se llega a el bajando.
@@ -61,9 +62,7 @@ export default function Footer({
 
         {playlistUrl ? (
           <a className="foot__action" href={playlistUrl} target="_blank" rel="noreferrer">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M7 17L17 7M9 7h8v8" />
-            </svg>
+            <SpotifyIcon />
             {album ? 'Abrirlo en Spotify' : 'Abrirla en Spotify'}
           </a>
         ) : null}

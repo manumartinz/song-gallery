@@ -92,7 +92,7 @@ export default function PlaylistMenu({
   const activeAlbum = albums.find((album) => album.id === activeAlbumId);
   const activeEntry = entries.find((entry) => entry.id === activeId);
   const activeMine = mine.find((entry) => entry.id === activeMineId);
-  const activeLabel = activeEntry?.wrapped ? `Wrapped ${activeEntry.label}` : activeEntry?.label;
+  const activeLabel = activeEntry?.wrapped ? `Mi año ${activeEntry.label}` : activeEntry?.label;
   const current = activeAlbum?.label || activeLabel || activeMine?.label || 'Playlists';
   const wrapped = entries.filter((entry) => entry.wrapped);
 
@@ -210,7 +210,7 @@ export default function PlaylistMenu({
               44 px serian nueve renglones para decir nueve numeros. */}
           {wrapped.length ? (
             <>
-              <p className="menu__section">Mis Wrapped</p>
+              <p className="menu__section">Mis años</p>
               <div className="menu__years">
                 {wrapped.map((entry) => {
                   const on = entry.id === activeId;
@@ -221,7 +221,7 @@ export default function PlaylistMenu({
                       className={`menu__year${on ? ' menu__year--on' : ''}`}
                       onClick={() => choose(entry)}
                       aria-current={on ? 'true' : undefined}
-                      aria-label={`Wrapped ${entry.label}`}
+                      aria-label={`Mi año ${entry.label}`}
                     >
                       {entry.label}
                     </button>

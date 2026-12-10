@@ -66,7 +66,7 @@ function Listen() {
 function ChooseWide() {
   const labels = [34, 48, 40, 54];
   return (
-    <Frame label="A la izquierda, la lista de playlists y los años de Wrapped">
+    <Frame label="A la izquierda, la lista de playlists y mis años">
       {/* El riel: rotulos cortos, uno encendido. */}
       {labels.map((w, i) => (
         <rect
@@ -112,7 +112,7 @@ function ChooseWide() {
 
 function ChooseCompact() {
   return (
-    <Frame label="Arriba, el menú que se abre con las playlists, los álbumes y los Wrapped">
+    <Frame label="Arriba, el menú que se abre con las playlists, los álbumes y mis años">
       <rect className="tart__bar" x="20" y="14" width="200" height="22" rx="6" />
       <rect className="tart__line" x="30" y="23" width="34" height="5" rx="2.5" />
       <rect className="tart__pill tart__pill--on" x="146" y="18" width="64" height="14" rx="7" />

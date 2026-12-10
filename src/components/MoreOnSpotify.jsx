@@ -1,4 +1,5 @@
 import { trackEvent } from '../lib/clarity.js';
+import SpotifyIcon from './SpotifyIcon.jsx';
 
 /**
  * Salida a Spotify de una playlist que no se enseña entera.
@@ -40,9 +41,7 @@ export default function MoreOnSpotify({ count, url, variant = 'list', slot = 0, 
           onMouseEnter={() => onHover?.(null)}
           aria-label={`Ver la playlist completa en Spotify: ${count} ${songs}`}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M7 17L17 7M9 7h8v8" />
-          </svg>
+          <SpotifyIcon />
           <span className="more-cell__count">+{count}</span>
           <span className="more-cell__label">Ver completa</span>
         </a>
@@ -65,6 +64,7 @@ export default function MoreOnSpotify({ count, url, variant = 'list', slot = 0, 
         </svg>
       </span>
       <span className="more__count">
+        <SpotifyIcon />
         {count} {songs} en Spotify
       </span>
     </a>

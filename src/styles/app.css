@@ -4638,6 +4638,25 @@ body.is-modal .ascii-fab {
   visibility: hidden;
 }
 
+/* ---------- Ícono de Spotify ---------- */
+
+/* Atribución en cada enlace a Spotify, en su verde. Gana a las reglas de los
+   contenedores, que dan a sus íconos trazo y nada de relleno. */
+svg.spotify-icon.spotify-icon {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  fill: #1ed760;
+  stroke: none;
+  vertical-align: -0.15em;
+}
+
+.tag--link .spotify-icon,
+.more__count .spotify-icon {
+  margin-right: 0.35em;
+}
+
 /* ---------- Reacciones ---------- */
 
 .reactions {

@@ -752,7 +752,7 @@ export default function App() {
       ...fixedEntries.map((entry) => ({
         kind: 'playlist',
         id: entry.id,
-        label: entry.wrapped ? `Wrapped ${entry.label}` : entry.label,
+        label: entry.wrapped ? `Mi año ${entry.label}` : entry.label,
       })),
       ...ALBUM_ENTRIES.map((album) => ({ kind: 'album', id: album.id, label: album.label })),
     ],
@@ -917,7 +917,7 @@ export default function App() {
         {
           title: 'Elegir qué escuchar',
           art: compact ? 'choose-compact' : 'choose',
-          text: `${compact ? 'En el menú de arriba' : 'A la izquierda'} están mis playlists, los álbumes que vengo escuchando, «mi mes» y mis Wrapped de cada año.`,
+          text: `${compact ? 'En el menú de arriba' : 'A la izquierda'} están mis playlists, los álbumes que vengo escuchando, «mi mes» y lo que más escuché cada año.`,
         },
         moodEnabled && !compact && {
           title: 'Buscar por ánimo',

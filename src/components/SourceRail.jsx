@@ -243,7 +243,7 @@ export default function SourceRail({
             {wrapped.length ? (
               <li className="rail__wrapped">
                 <p className="rail__eyebrow rail__wrapped-title" id="rail-wrapped">
-                  Mis Wrapped
+                  Mis años
                 </p>
                 <div className="rail__years" role="group" aria-labelledby="rail-wrapped">
                   {wrapped.map((entry) => {
@@ -255,7 +255,7 @@ export default function SourceRail({
                         className={`rail__year${on ? ' rail__year--on' : ''}`}
                         onClick={() => onSelectPlaylist(entry.id)}
                         aria-current={on ? 'true' : undefined}
-                        aria-label={`Wrapped ${entry.label}`}
+                        aria-label={`Mi año ${entry.label}`}
                       >
                         {entry.label}
                       </button>

@@ -3,6 +3,7 @@ import Cover from './Cover.jsx';
 import EqBars from './EqBars.jsx';
 import PlayGlyph from './PlayGlyph.jsx';
 import { fetchSimilar } from '../lib/api.js';
+import SpotifyIcon from './SpotifyIcon.jsx';
 
 /**
  * Lo que el panel necesita de App, por contexto y no por props: la fila es un
@@ -131,9 +132,7 @@ export default function SimilarPanel({ trackId, autoLoad = false }) {
                       rel="noreferrer"
                       aria-label={`Abrir ${track.title} en Spotify`}
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M7 17L17 7M9 7h8v8" />
-                      </svg>
+                      <SpotifyIcon />
                     </a>
                   ) : null}
                 </li>
