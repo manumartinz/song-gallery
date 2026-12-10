@@ -73,6 +73,21 @@ function center(text, cols) {
   return ' '.repeat(pad) + clipped;
 }
 
+/* Sin nada sonando: la firma, gigante y en arcoíris sobre «letra», latiendo
+   a un pulso inventado (120 por minuto) para que la pantalla no quede muerta. */
+const IDLE_NAME = 'Manu A. Martínez';
+const IDLE_BEAT_MS = 500;
+const IDLE_BACKGROUND = BACKGROUNDS.find((b) => b.id === 'letra') || BACKGROUNDS[0];
+
+// Las ocho combinaciones de tinte, eco y bordes; al azar y distinta de la anterior.
+const randomStyle = (previous) => {
+  const code = (m) => (m ? (m.tint ? 1 : 0) + (m.echo ? 2 : 0) + (m.crumble ? 4 : 0) : -1);
+  let n;
+  do n = Math.floor(Math.random() * 8);
+  while (n === code(previous));
+  return { tint: Boolean(n & 1), echo: Boolean(n & 2), crumble: Boolean(n & 4) };
+};
+
 export default function AsciiScene({
   track,
   sourceName,
@@ -85,6 +100,8 @@ export default function AsciiScene({
   onVolume,
   onToggleMute,
   onToggle,
+  onPrev,
+  onNext,
   onClose,
 }) {
   const canvasRef = useRef(null);
@@ -115,15 +132,35 @@ export default function AsciiScene({
   const onPointerLeave = () => {
     pointer.current.inside = false;
   };
+  /* Al tacto, como las historias: el tercio izquierdo vuelve a la anterior,
+     el derecho pasa a la siguiente y el centro pausa. Con el mouse, cualquier
+     clic pausa. Arrastrar (deformar el fondo) no cuenta como toque. */
+  const press = useRef(null);
+  const onPointerDown = (event) => {
+    press.current = { x: event.clientX, y: event.clientY, type: event.pointerType };
+  };
+  const onTap = (event) => {
+    const p = press.current;
+    press.current = null;
+    if (p && Math.hypot(event.clientX - p.x, event.clientY - p.y) > 12) return;
+    if (p && p.type !== 'mouse' && track) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const at = (event.clientX - rect.left) / rect.width;
+      if (at < 0.3) return onPrev?.();
+      if (at > 0.7) return onNext?.();
+    }
+    onToggle();
+  };
   const cover = useRef({ url: null, image: null });
-  /* Cómo se relaciona la portada con el fondo; cada una se prende y apaga
-     con su tecla para comparar:
-       1 tinte  -> cada zona del fondo toma el color de la parte de la portada
-                   que tiene más cerca, como si la portada se derramara.
-       2 eco    -> la portada enorme y tenue detrás de todo.
-       3 bordes -> sin marco: los bordes de la portada se deshacen en
-                   caracteres que se desprenden hacia el fondo. */
-  const modes = useRef({ tint: true, echo: true, crumble: true });
+  /* Cómo se relaciona la portada con el fondo. Hay tres maneras:
+       tinte  -> cada zona del fondo toma el color de la parte de la portada
+                 que tiene más cerca, como si la portada se derramara.
+       eco    -> la portada enorme y tenue detrás de todo.
+       bordes -> sin marco: los bordes de la portada se deshacen en
+                 caracteres que se desprenden hacia el fondo.
+     Como los fondos, cambia con cada canción: una combinación al azar de esas
+     tres (también ninguna, la portada enmarcada de siempre), sin repetir. */
+  const modes = useRef(randomStyle());
   // El fondo: cuál toca y cuándo cambió, para el fundido de entrada.
   const background = useRef({ index: Math.floor(Math.random() * BACKGROUNDS.length), at: -Infinity });
   const nextBackground = () => {
@@ -133,7 +170,10 @@ export default function AsciiScene({
   const lastTrackId = useRef(track?.id || null);
   useEffect(() => {
     const id = track?.id || null;
-    if (id && lastTrackId.current && id !== lastTrackId.current) nextBackground();
+    if (id && lastTrackId.current && id !== lastTrackId.current) {
+      nextBackground();
+      modes.current = randomStyle(modes.current);
+    }
     if (id) lastTrackId.current = id;
   }, [track?.id]);
 
@@ -166,14 +206,7 @@ export default function AsciiScene({
         event.stopPropagation();
         onClose();
       } else if (!event.metaKey && !event.ctrlKey && !event.altKey) {
-        // Por tecla física, así andan también donde los números van con Shift.
-        const digit = /^(?:Digit|Numpad)([123])$/.exec(event.code)?.[1] ?? event.key;
-        const toggles = { 1: 'tint', 2: 'echo', 3: 'crumble' };
         if (event.key === 'b') nextBackground();
-        else if (toggles[digit]) {
-          const name = toggles[digit];
-          modes.current = { ...modes.current, [name]: !modes.current[name] };
-        }
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -221,6 +254,7 @@ export default function AsciiScene({
     let beatAt = -Infinity;
     let beatPending = false; // lo recoge el próximo cuadro dibujado
     let hasBeatData = false;
+    let idleBeatAt = -Infinity;
 
     const listen = (now, props) => {
       const e = props.track && props.isPlaying && !props.reducedMotion ? readBeatEnergy() : null;
@@ -399,13 +433,15 @@ export default function AsciiScene({
       if (!g || !g.width || !g.height) return;
       const { charW, lineH, cols, rows, x0, bars } = g;
       const playing = Boolean(props.track && props.isPlaying);
+      const idle = !props.track;
+      const alive = playing || idle; // se mueve como si sonara algo
 
       /* ---------- Audio ---------- */
       const spectrum = playing ? readSpectrum(bars) : null;
       for (let i = 0; i < bars; i += 1) {
         const target = spectrum
           ? spectrum[i]
-          : playing
+          : alive
             ? 0.2 + 0.18 * Math.sin(now / 380 + i * 0.45) * Math.sin(now / 1100 + i * 0.11)
             : 0.015;
         // Sube rápido y cae despacio, como un vúmetro.
@@ -421,7 +457,7 @@ export default function AsciiScene({
       const bass = band(0, 0.12);
       const mid = band(0.12, 0.5);
       const treble = band(0.5, 1);
-      const energy = playing ? clamp(bass * 0.6 + mid * 0.3 + treble * 0.3) : 0.05;
+      const energy = alive ? clamp(bass * 0.6 + mid * 0.3 + treble * 0.3) : 0.05;
 
       // Golpe de bajo: bastante por encima de su media reciente, y no seguidos.
       bassAvg += (bass - bassAvg) * 0.05;
@@ -434,8 +470,16 @@ export default function AsciiScene({
            pulso calculado. */
         kick = playing && !props.reducedMotion && bass > 0.35 && bass > bassAvg * 1.35 && now - kickAt > 220;
       }
+      if (idle && !props.reducedMotion && now - idleBeatAt > IDLE_BEAT_MS) {
+        idleBeatAt = now;
+        kick = true;
+      }
       // 1 en el beat y cae en ~200 ms. En iPhone no hay: queda como estaba.
-      const pulse = hasBeatData ? Math.exp(-(now - beatAt) / 120) : 0;
+      const pulse = idle
+        ? Math.exp(-(now - idleBeatAt) / 120)
+        : hasBeatData
+          ? Math.exp(-(now - beatAt) / 120)
+          : 0;
       if (kick) {
         kickAt = now;
         rings.push({ r: 0, strength: clamp(bass) });
@@ -471,7 +515,7 @@ export default function AsciiScene({
       const aspect = lineH / charW; // una fila mide esto en columnas
       const reach = Math.max(cols, rows * aspect) * 0.55;
 
-      const pattern = BACKGROUNDS[background.current.index];
+      const pattern = idle ? IDLE_BACKGROUND : BACKGROUNDS[background.current.index];
       const key = `${pattern.id}:${cols}x${g.fieldEnd}`;
       if (key !== bgKey) {
         bgKey = key;
@@ -496,7 +540,7 @@ export default function AsciiScene({
         aspect,
         reach,
         coverR: coverCols / 2,
-        title: props.track?.title || null,
+        title: props.track?.title || IDLE_NAME,
         artist: props.track?.artistLine || null,
       };
       pattern.step(bgState, frame);
@@ -616,7 +660,18 @@ export default function AsciiScene({
       // Teñir el fondo entero de una vez: por zonas con la portada, o liso.
       fieldContext.globalAlpha = 1;
       fieldContext.globalCompositeOperation = 'source-in';
-      if (useTint) {
+      if (idle) {
+        // Arcoíris en diagonal que va corriendo de color.
+        const w = cols * charW;
+        const h = g.fieldEnd * lineH;
+        const rainbow = fieldContext.createLinearGradient(x0, 0, x0 + w, h * 0.6);
+        const base = (now / 25) % 360;
+        for (let i = 0; i <= 6; i += 1) {
+          rainbow.addColorStop(i / 6, `hsl(${(base + i * 60) % 360}, 90%, 64%)`);
+        }
+        fieldContext.fillStyle = rainbow;
+        fieldContext.fillRect(0, 0, field.width, field.height);
+      } else if (useTint) {
         fieldContext.imageSmoothingEnabled = true;
         fieldContext.drawImage(tintMap, x0, 0, cols * charW, g.fieldEnd * lineH);
       } else {
@@ -762,37 +817,18 @@ export default function AsciiScene({
             context.fillText('|', left + (coverCols + 1) * charW, (coverY + y) * lineH);
           }
         }
-      } else {
-        // Nada sonando: un cartel en el medio del campo.
-        const inner = 34;
-        const boxed = (text) => {
-          const pad = inner - text.length;
-          return `|${' '.repeat(Math.floor(pad / 2))}${text}${' '.repeat(Math.ceil(pad / 2))}|`;
-        };
-        const edge = `+${'-'.repeat(inner)}+`;
-        const lines = [edge, boxed(''), boxed('nada sonando'), boxed(''), boxed('[espacio] o tocá: reproducir'), boxed(''), edge];
-        const y0 = Math.floor(g.fieldEnd / 2 - lines.length / 2);
-        context.globalAlpha = 1;
-        context.fillStyle = BG;
-        const boxX = x0 + Math.floor((cols - edge.length) / 2) * charW;
-        context.fillRect(boxX, y0 * lineH, edge.length * charW, lines.length * lineH);
-        context.fillStyle = INK;
-        lines.forEach((line, i) => context.fillText(center(line, cols), x0, (y0 + i) * lineH));
       }
 
       /* ---------- Título ---------- */
       context.globalAlpha = 1;
       context.fillStyle = INK;
-      const on = [useTint && 'tinte', echo && 'eco', crumble && 'bordes'].filter(Boolean);
-      const corner = ` /ascii · ${pattern.label}${on.length ? ` · ${on.join(' ')}` : ''}`;
-      context.fillText(corner, x0, lineH * 0.5);
       if (props.sourceName) {
-        // Termina antes de la esquina, donde va el botón de salir.
-        const room = Math.max(0, cols - corner.length - 2 - 6);
+        // Arriba a la izquierda; termina antes de la otra esquina, donde va el botón de salir.
+        const room = Math.max(0, cols - 1 - 8);
         const label = props.sourceName.length > room ? `${props.sourceName.slice(0, room - 1)}…` : props.sourceName;
         context.globalAlpha = 0.5;
         // Sin lugar ni para una letra y los puntos suspensivos, no va.
-        if (room >= 2) context.fillText(label.padStart(room), x0 + (corner.length + 2) * charW, lineH * 0.5);
+        if (room >= 2) context.fillText(label, x0 + charW, lineH * 0.5);
       }
       if (props.track) {
         /* Justo encima del marco de la portada, pegados a ella. Se limpia el
@@ -836,9 +872,11 @@ export default function AsciiScene({
 
       context.globalAlpha = 0.4;
       const touch = window.matchMedia?.('(hover: none)').matches;
-      const help = touch
-        ? 'tocá para pausar · [x] para salir'
-        : '[espacio] pausa · [n] [p] otra · [<-] [->] 5 s · [+] [-] [m] volumen · [b] fondo · [1] [2] [3] portada · [a] o [esc] salir';
+      const help = !props.track
+        ? (touch ? 'nada sonando · tocá para reproducir' : 'nada sonando · [espacio] o clic para reproducir · [a] o [esc] salir')
+        : touch
+        ? 'izq. anterior · centro pausa · der. siguiente'
+        : '[espacio] pausa · [n] [p] otra · [<-] [->] 5 s · [+] [-] [m] volumen · [b] fondo · [a] o [esc] salir';
       context.fillText(center(help, cols), x0, (rows - 1) * lineH);
     };
 
@@ -854,7 +892,8 @@ export default function AsciiScene({
       <canvas
         ref={canvasRef}
         className="ascii__canvas"
-        onClick={onToggle}
+        onClick={onTap}
+        onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerLeave={onPointerLeave}
         aria-label={track ? `${track.title} — ${track.artistLine}` : 'Nada sonando'}

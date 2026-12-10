@@ -1596,6 +1596,8 @@ export default function App() {
           onVolume={setVolume}
           onToggleMute={toggleMute}
           onToggle={handlePlayAll}
+          onPrev={() => skip(-1)}
+          onNext={() => skip(1)}
           onClose={closeAscii}
         />
       ) : null}
@@ -1661,7 +1663,7 @@ export default function App() {
         title="La que suena, en ASCII (a)"
         data-no-drag
       >
-        ascii
+        ✦
       </button>
 
       {view === 'grid' && similarSeed ? (

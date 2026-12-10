@@ -4505,7 +4505,7 @@ body.is-now .rail {
   align-items: center;
   gap: 0.6rem;
   /* Deja lugar al botón de /ascii, que va a la derecha a la misma altura. */
-  max-width: min(22rem, calc(100vw - 2 * var(--shell-x) - 5.2rem));
+  max-width: min(22rem, calc(100vw - 2 * var(--shell-x) - 3.4rem));
   padding: 0.35rem 0.85rem 0.35rem 0.35rem;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -4597,16 +4597,16 @@ body.is-modal .listening {
   right: var(--shell-x);
   bottom: calc(1.2rem + env(safe-area-inset-bottom));
   z-index: 4;
-  display: inline-flex;
-  align-items: center;
+  display: grid;
+  place-items: center;
+  width: 2.7rem;
   height: 2.7rem;
-  padding: 0 1rem;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: rgba(10, 10, 14, 0.9);
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 0.8rem;
-  letter-spacing: 0.06em;
+  font-size: 1.05rem;
+  line-height: 1;
   color: var(--text-muted);
   cursor: pointer;
   transition:
