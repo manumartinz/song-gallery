@@ -157,3 +157,54 @@ export function vividColor(image) {
     return null; // portada sin CORS
   }
 }
+
+/**
+ * La portada en 32x32, con cada píxel avivado para leerse sobre negro: más
+ * saturado y con la luz entre media y alta. Los grises siguen grises. Es la
+ * paleta con la que /ascii tiñe el fondo por zonas y las partículas que se
+ * desprenden de la portada. Devuelve null si la portada no deja leerse (CORS).
+ */
+export const PALETTE_SIZE = 32;
+
+export function coverPalette(image) {
+  try {
+    const size = PALETTE_SIZE;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0, size, size);
+    const { data } = context.getImageData(0, 0, size, size);
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i] / 255;
+      const g = data[i + 1] / 255;
+      const b = data[i + 2] / 255;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      let l = (max + min) / 2;
+      const chroma = max - min;
+      let s = chroma ? chroma / (1 - Math.abs(2 * l - 1)) : 0;
+      let h = 0;
+      if (chroma) {
+        if (max === r) h = ((g - b) / chroma + 6) % 6;
+        else if (max === g) h = (b - r) / chroma + 2;
+        else h = (r - g) / chroma + 4;
+      }
+      // Avivar: lo que tiene algo de color, saturado; todo, con luz legible.
+      if (s > 0.1) s = Math.min(0.95, Math.max(0.6, s * 1.25));
+      l = Math.min(0.72, Math.max(0.5, l));
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs((h % 2) - 1));
+      const m = l - c / 2;
+      const [rr, gg, bb] =
+        h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+      data[i] = Math.round((rr + m) * 255);
+      data[i + 1] = Math.round((gg + m) * 255);
+      data[i + 2] = Math.round((bb + m) * 255);
+      data[i + 3] = 255;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
