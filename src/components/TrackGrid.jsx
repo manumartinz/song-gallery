@@ -75,7 +75,15 @@ function GridCell({
 }) {
   const setNode = useCallback((node) => register(index, node), [register, index]);
   const handleClick = useCallback(() => onSelect(index), [onSelect, index]);
-  const handleEnter = useCallback(() => onHover(index), [onHover, index]);
+  /* Solo con mouse: el toque también dispara un «enter», y marcar la casilla
+     en ese momento cambia lo que se ve justo antes del clic (ver el :hover de
+     .cell__love en app.css). */
+  const handleEnter = useCallback(
+    (event) => {
+      if (event.pointerType === 'mouse') onHover(index);
+    },
+    [onHover, index],
+  );
 
   const className = [
     'cell',
@@ -96,7 +104,7 @@ function GridCell({
         type="button"
         className="cell__hit"
         onClick={handleClick}
-        onMouseEnter={handleEnter}
+        onPointerEnter={handleEnter}
         onKeyDown={(event) => {
           if (event.key === ' ' || event.key === 'Enter') event.preventDefault();
         }}

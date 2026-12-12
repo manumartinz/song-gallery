@@ -2234,13 +2234,24 @@ body.is-dragging-body * {
     transform var(--dur-fast) var(--ease-out);
 }
 
-.cell:hover .cell__love,
 .cell--focused .cell__love,
 .cell--current .cell__love,
 .cell--loved .cell__love,
 .cell__love:focus-visible {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* El :hover, solo con mouse. En el teléfono el primer toque simula un hover:
+   si eso hace aparecer algo, Safari de iOS se queda ahí («el toque era para
+   mostrarlo») y no manda el clic, y había que tocar dos veces la portada
+   para que sonara. */
+@media (hover: hover) {
+  .cell:hover .cell__love,
+  .cell:hover .cell__similar {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .cell__love:active {
@@ -5457,7 +5468,6 @@ body.is-modal .rail {
   left: 0.45rem;
 }
 
-.cell:hover .cell__similar,
 .cell--focused .cell__similar,
 .cell--current .cell__similar,
 .cell__similar:focus-visible {
