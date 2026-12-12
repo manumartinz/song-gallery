@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { trackEvent } from '../lib/clarity.js';
 
@@ -18,10 +18,20 @@ import { trackEvent } from '../lib/clarity.js';
  * pinta a su manera y la cabecera de la playlist de recomendaciones, como una
  * pastilla más al lado de "Al azar".
  */
-export default function Recommend({
-  className = 'foot__action rec__open',
-  children = 'Recomendame una canción',
-}) {
+const RecommendContext = createContext(null);
+
+/**
+ * Dueño del formulario, arriba de todo (main.jsx). Los botones solo lo abren.
+ *
+ * Antes cada botón llevaba su propio formulario, y el formulario se iba con
+ * él: al girar el teléfono (o achicar la ventana) por el corte de 720 px, el
+ * botón pasa de la barra al menú hamburguesa o al revés, y el formulario
+ * abierto desaparecía con lo que se había escrito. Acá no depende de dónde
+ * esté el botón.
+ *
+ * También pregunta una sola vez si el servidor lo tiene encendido.
+ */
+export function RecommendProvider({ children }) {
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -37,29 +47,51 @@ export default function Recommend({
     };
   }, []);
 
-  if (!enabled) return null;
+  const value = useMemo(
+    () => ({
+      enabled,
+      open: () => {
+        trackEvent('recommend_open');
+        setOpen(true);
+      },
+    }),
+    [enabled],
+  );
 
   return (
-    <>
-      <button
-        type="button"
-        className={className}
-        onClick={() => {
-          trackEvent('recommend_open');
-          setOpen(true);
-        }}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9 18V6l10-2v12" />
-          <circle cx="6.5" cy="18" r="2.5" />
-          <circle cx="16.5" cy="16" r="2.5" />
-        </svg>
-        <span>{children}</span>
-      </button>
-      {/* En un portal: dentro del pie quedaria atrapado en el contexto de apilamiento
-          de la pagina, por debajo de la barra de arriba. */}
+    <RecommendContext.Provider value={value}>
+      {children}
+      {/* En un portal: dentro de la página quedaría atrapado en su contexto de
+          apilamiento, por debajo de la barra de arriba. */}
       {open ? createPortal(<RecommendModal onClose={() => setOpen(false)} />, document.body) : null}
-    </>
+    </RecommendContext.Provider>
+  );
+}
+
+export default function Recommend({
+  className = 'foot__action rec__open',
+  children = 'Recomendame una canción',
+  onOpen,
+}) {
+  const recommend = useContext(RecommendContext);
+  if (!recommend?.enabled) return null;
+
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={() => {
+        recommend.open();
+        onOpen?.();
+      }}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" />
+        <circle cx="6.5" cy="18" r="2.5" />
+        <circle cx="16.5" cy="16" r="2.5" />
+      </svg>
+      <span>{children}</span>
+    </button>
   );
 }
 

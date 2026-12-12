@@ -29,15 +29,11 @@ export default function MobileMenu({ view, onView, volume, muted, onVolume, onTo
 
   useEffect(() => {
     if (!open) return undefined;
-    /* El formulario de recomendar se abre en un portal, fuera de la hoja: un
-       toque ahí no es un toque afuera. Si cerrara la hoja, se desmontaría el
-       botón y con él el formulario. */
-    const busy = () => document.body.classList.contains('is-modal');
     const onPointerDown = (event) => {
-      if (!busy() && !rootRef.current?.contains(event.target)) setOpen(false);
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
     };
     const onKeyDown = (event) => {
-      if (event.key === 'Escape' && !busy()) setOpen(false);
+      if (event.key === 'Escape') setOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -77,7 +73,11 @@ export default function MobileMenu({ view, onView, volume, muted, onVolume, onTo
         <div className="menu__panel burger__panel" role="dialog" aria-label="Menú">
           <span className="menu__grip" aria-hidden="true" />
 
-          <Recommend className="burger__rec">Recomendame una canción</Recommend>
+          {/* El formulario no vive en la hoja (ver RecommendProvider): al
+              abrirlo, la hoja se cierra y no queda detrás. */}
+          <Recommend className="burger__rec" onOpen={() => setOpen(false)}>
+            Recomendame una canción
+          </Recommend>
 
           {controls ? (
             <>
