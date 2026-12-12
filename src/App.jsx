@@ -25,6 +25,7 @@ import Tour from './components/Tour.jsx';
 import Toolbar from './components/Toolbar.jsx';
 import ViewToggle from './components/ViewToggle.jsx';
 import MobileMenu from './components/MobileMenu.jsx';
+import AsciiFab from './components/AsciiFab.jsx';
 import VolumeControl from './components/VolumeControl.jsx';
 import { EmptySource, EmptyState, ErrorState, LoadingList, NoMatches } from './components/States.jsx';
 import {
@@ -1666,16 +1667,13 @@ export default function App() {
 
       {/* Su pareja a la derecha y a la misma altura: la entrada a /ascii, que
           en el teléfono no tiene tecla. */}
-      <button
-        type="button"
-        className={`ascii-fab${miniShown ? ' ascii-fab--lifted' : ''}`}
-        onClick={openAscii}
-        aria-label="Ver la que suena en ASCII"
-        title="La que suena, en ASCII (a)"
-        data-no-drag
-      >
-        ✦
-      </button>
+      <AsciiFab
+        track={currentTrack}
+        playing={player.isPlaying}
+        lifted={miniShown}
+        reducedMotion={reducedMotion}
+        onOpen={openAscii}
+      />
 
       {view === 'grid' && similarSeed ? (
         <SimilarDrawer track={similarSeed} onClose={closeSimilar} />

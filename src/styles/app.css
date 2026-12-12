@@ -4846,6 +4846,72 @@ body.is-modal .listening {
   transform: scale(0.94);
 }
 
+/* El adelanto en vivo: la portada de la que suena, en caracteres (AsciiFab).
+   El lienzo está siempre, para tener medida; se ve solo cuando hay portada. */
+.ascii-fab {
+  overflow: hidden;
+}
+
+.ascii-fab__live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Más grande que el ✦, y late como «Recomendame una»: un halo que se abre
+   cada tanto (rec-halo). Con el mouse encima deja de latir. */
+.ascii-fab--live {
+  width: 4rem;
+  height: 4rem;
+  overflow: visible;
+  border-color: var(--line-strong);
+  background: #050507;
+}
+
+.ascii-fab--live::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: rec-halo 2.6s var(--ease-out) infinite;
+}
+
+.ascii-fab--live:hover::after {
+  animation: none;
+}
+
+/* El halo va por fuera; la portada se recorta en el círculo. */
+.ascii-fab--live .ascii-fab__live {
+  border-radius: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ascii-fab--live::after {
+    animation: none;
+  }
+}
+
+.ascii-fab--live .ascii-fab__live {
+  opacity: 1;
+  animation: ascii-fab-in var(--dur-mid) var(--ease-out);
+}
+
+@keyframes ascii-fab-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.ascii-fab--live:hover,
+.ascii-fab--live:focus-visible {
+  background: #050507;
+  transform: scale(1.06);
+}
+
 body.is-now .ascii-fab,
 body.is-modal .ascii-fab {
   visibility: hidden;
