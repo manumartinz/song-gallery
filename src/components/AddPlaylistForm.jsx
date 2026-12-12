@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
  * `adding` lo sostiene App y no este componente: el boton del estado vacio
  * tambien abre el alta, desde fuera.
  */
-export default function AddPlaylistForm({ adding, setAdding, onSubmit, onDone }) {
+export default function AddPlaylistForm({ adding, setAdding, onSubmit, onDone, label = null }) {
   const [value, setValue] = useState('');
   const [problem, setProblem] = useState(null);
   const inputRef = useRef(null);
@@ -62,7 +62,15 @@ export default function AddPlaylistForm({ adding, setAdding, onSubmit, onDone })
   };
 
   if (!adding) {
-    return (
+    // Con `label` (la hoja del teléfono, donde hay lugar) el «+» lleva su texto.
+    return label ? (
+      <button type="button" className="menu__add menu__add--label" onClick={() => setAdding(true)}>
+        <span className="menu__plus" aria-hidden="true">
+          +
+        </span>
+        <span>{label}</span>
+      </button>
+    ) : (
       <button
         type="button"
         className="menu__add"

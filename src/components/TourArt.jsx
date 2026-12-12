@@ -112,11 +112,13 @@ function ChooseWide() {
 
 function ChooseCompact() {
   return (
-    <Frame label="Arriba, el menú que se abre con las playlists, los álbumes y mis años">
+    <Frame label="Arriba, el selector con el nombre de la playlist: se abre con las playlists, los álbumes y mis años">
       <rect className="tart__bar" x="20" y="14" width="200" height="22" rx="6" />
       <rect className="tart__line" x="30" y="23" width="34" height="5" rx="2.5" />
-      <rect className="tart__pill tart__pill--on" x="146" y="18" width="64" height="14" rx="7" />
-      <path className="tart__chev" d="M196 23l3 3 3-3" />
+      <rect className="tart__pill tart__pill--on" x="122" y="18" width="64" height="14" rx="7" />
+      <path className="tart__chev" d="M172 23l3 3 3-3" />
+      {/* El ☰, apagado: no es lo que se cuenta acá. */}
+      <Burger cx={203} cy={25} />
       {/* El panel que sube desde abajo. */}
       <g className="tart__sheet">
         <rect className="tart__panel" x="20" y="46" width="200" height="98" rx="10" />
@@ -201,37 +203,6 @@ function Track({ reactions = true, similar = true }) {
   );
 }
 
-function End() {
-  return (
-    <Frame label="Al pie de la lista, la radio y el juego de adivinar la canción">
-      <rect className="tart__rule" x="40" y="30" width="160" height="1" />
-      <text className="tart__eyebrow" x="120" y="50" textAnchor="middle">
-        FIN DE LA PLAYLIST
-      </text>
-      {/* Radio: un punto con ondas que se abren. */}
-      <g>
-        <rect className="tart__pill tart__pill--on" x="22" y="70" width="96" height="30" rx="15" />
-        <circle className="tart__dot" cx="42" cy="85" r="2.5" />
-        <path className="tart__wave tart__wave--1" d="M37 80a7 7 0 0 0 0 10M47 80a7 7 0 0 1 0 10" />
-        <path className="tart__wave tart__wave--2" d="M34 77a11 11 0 0 0 0 16M50 77a11 11 0 0 1 0 16" />
-        <text className="tart__label tart__label--on" x="58" y="88.5">
-          Radio
-        </text>
-      </g>
-      <g>
-        <rect className="tart__pill" x="126" y="70" width="96" height="30" rx="15" />
-        <circle className="tart__ring" cx="144" cy="85" r="7" />
-        <text className="tart__label" x="144" y="88.5" textAnchor="middle">
-          ?
-        </text>
-        <text className="tart__label" x="158" y="88.5">
-          Adiviná
-        </text>
-      </g>
-    </Frame>
-  );
-}
-
 function Turn() {
   return (
     <Frame label="En la barra de arriba, el botón Recomendame una">
@@ -247,29 +218,64 @@ function Turn() {
   );
 }
 
-/* En el teléfono el botón pierde el texto y queda solo la nota, en un círculo
-   relleno entre la firma y el menú (ver `.rec__cta` en app.css). */
-function TurnCompact() {
-  const cx = 112;
-  const cy = 66;
+/* El botón ☰ de la barra del teléfono: un círculo con tres rayas. */
+function Burger({ cx, cy, on = false }) {
   return (
-    <Frame label="En la barra de arriba, el botón redondo con una nota: Recomendame una">
-      <rect className="tart__bar" x="14" y="50" width="212" height="32" rx="8" />
-      <rect className="tart__line tart__line--strong" x="26" y="63.5" width="36" height="5" rx="2.5" />
-      <circle className="tart__pulse tart__pulse--round" cx={cx} cy={cy} r="10" />
-      <circle className="tart__pill--solid" cx={cx} cy={cy} r="10" />
-      <g className="tart__note" transform={`translate(${cx - 6} ${cy - 6}) scale(0.5)`}>
-        <path d="M9 18V6l10-2v12" />
-        <circle cx="6.5" cy="18" r="2.5" />
-        <circle cx="16.5" cy="16" r="2.5" />
+    <g>
+      <circle className={on ? 'tart__pill tart__pill--on' : 'tart__pill'} cx={cx} cy={cy} r="8" />
+      {[-3, 0, 3].map((dy) => (
+        <rect
+          key={dy}
+          className={on ? 'tart__line tart__line--on' : 'tart__line'}
+          x={cx - 4.5}
+          y={cy + dy - 0.75}
+          width="9"
+          height="1.5"
+          rx="0.75"
+        />
+      ))}
+    </g>
+  );
+}
+
+/* En el teléfono, «Recomendame una canción» es lo primero del menú ☰: la
+   barra con el ☰ encendido y la hoja que sube con el botón, la vista y el
+   volumen (ver MobileMenu). */
+function TurnCompact() {
+  return (
+    <Frame label="Arriba a la derecha, el menú: adentro, el botón Recomendame una canción, la vista y el volumen">
+      <rect className="tart__bar" x="14" y="10" width="212" height="26" rx="7" />
+      <rect className="tart__line tart__line--strong" x="26" y="20.5" width="36" height="5" rx="2.5" />
+      {/* El selector de playlist, apagado. */}
+      <rect className="tart__pill" x="122" y="16" width="64" height="14" rx="7" />
+      <path className="tart__chev tart__chev--faint" d="M172 21l3 3 3-3" />
+      <circle className="tart__pulse tart__pulse--round" cx="205" cy="23" r="8" />
+      <Burger cx={205} cy={23} on />
+
+      <g className="tart__sheet">
+        <rect className="tart__panel" x="14" y="44" width="212" height="102" rx="10" />
+        <rect className="tart__line" x="110" y="50" width="20" height="2" rx="1" />
+        <rect className="tart__pill tart__pill--solid" x="26" y="58" width="188" height="22" rx="11" />
+        <g className="tart__note" transform="translate(52 63) scale(0.5)">
+          <path d="M9 18V6l10-2v12" />
+          <circle cx="6.5" cy="18" r="2.5" />
+          <circle cx="16.5" cy="16" r="2.5" />
+        </g>
+        <text className="tart__label tart__label--ink" x="128" y="72.5" textAnchor="middle">
+          Recomendame una canción
+        </text>
+        {/* Vista y volumen, apagados: también viven acá, pero no es lo que se cuenta. */}
+        <text className="tart__eyebrow" x="26" y="96">
+          VISTA
+        </text>
+        <rect className="tart__pill" x="26" y="101" width="91" height="13" rx="4" />
+        <rect className="tart__pill" x="123" y="101" width="91" height="13" rx="4" />
+        <text className="tart__eyebrow" x="26" y="127">
+          VOLUMEN
+        </text>
+        <rect className="tart__progress" x="26" y="134" width="188" height="2" rx="1" />
+        <rect className="tart__progress tart__progress--on" x="26" y="134" width="120" height="2" rx="1" />
       </g>
-      {/* El menú, el volumen y la vista, apagados: no es lo que se cuenta. */}
-      <rect className="tart__pill" x="130" y="57" width="50" height="18" rx="9" />
-      <rect className="tart__line" x="139" y="63.5" width="22" height="5" rx="2.5" />
-      <path className="tart__chev tart__chev--faint" d="M167 65l3 3 3-3" />
-      <circle className="tart__pill" cx="194" cy={cy} r="7" />
-      <rect className="tart__pill" x="206" y="59" width="12" height="14" rx="4" />
-      <path className="tart__arrow" d={`M${cx} 104v-16m-4 4l4-4 4 4`} />
     </Frame>
   );
 }
@@ -280,7 +286,6 @@ const ART = {
   'choose-compact': ChooseCompact,
   mood: Mood,
   track: Track,
-  end: End,
   turn: Turn,
   'turn-compact': TurnCompact,
 };

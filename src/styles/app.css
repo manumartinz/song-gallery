@@ -762,6 +762,33 @@ body.is-dragging-body * {
   transform: rotate(90deg);
 }
 
+/* Con texto (la hoja del teléfono): una pastilla, y el que gira es solo el «+». */
+.menu__add--label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: auto;
+  height: auto;
+  min-height: 2.75rem;
+  padding: 0 1rem 0 0.8rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.menu__add--label:hover {
+  transform: none;
+}
+
+.menu__plus {
+  font-size: 1.05rem;
+  line-height: 1;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.menu__add--label:hover .menu__plus {
+  transform: rotate(90deg);
+}
+
 .menu__form {
   position: relative; /* ancla del aviso de rechazo */
   display: flex;
@@ -1212,28 +1239,196 @@ body.is-dragging-body * {
   }
 }
 
-/* En el telefono, solo la nota: la barra ya lleva marca, menu, volumen y
-   vista. El texto se esconde a la vista pero no al lector de pantalla. */
-@media (max-width: 720px) {
-  .rec__cta {
-    padding: 0.45rem;
-  }
-
-  .rec__cta span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+@media (prefers-reduced-motion: reduce) {
+  .rec__cta::after,
+  .rec__cta svg,
+  .burger__rec svg {
+    animation: none;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rec__cta::after,
-  .rec__cta svg {
-    animation: none;
-  }
+/* ---------- Menú hamburguesa (teléfono) ----------
+   La hoja reusa la de las playlists (.menu__panel, .menu__scrim, .menu__grip
+   y .menu__section); aquí solo va lo propio. MobileMenu solo se pinta en
+   pantallas de 720 px o menos. */
+
+.burger {
+  position: relative;
+  /* Detrás del selector de playlist, que es `order: 1`: la última de la fila. */
+  order: 2;
+  flex: none;
+}
+
+.burger__btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+/* 44 px de toque sin agrandar lo que se ve. */
+.burger__btn::after {
+  content: '';
+  position: absolute;
+  inset: -0.25rem;
+}
+
+.burger__btn--on {
+  border-color: var(--line-strong);
+}
+
+/* Tres rayas que se vuelven una X al abrir. */
+.burger__lines {
+  position: relative;
+  display: block;
+  width: 0.95rem;
+  height: 0.7rem;
+}
+
+.burger__lines span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  transition:
+    transform var(--dur-mid) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.burger__lines span:nth-child(1) {
+  top: 0;
+}
+
+.burger__lines span:nth-child(2) {
+  top: calc(50% - 0.75px);
+}
+
+.burger__lines span:nth-child(3) {
+  bottom: 0;
+}
+
+.burger__btn--on .burger__lines span:nth-child(1) {
+  transform: translateY(calc(0.35rem - 0.75px)) rotate(45deg);
+}
+
+.burger__btn--on .burger__lines span:nth-child(2) {
+  opacity: 0;
+}
+
+.burger__btn--on .burger__lines span:nth-child(3) {
+  transform: translateY(calc(-0.35rem + 0.75px)) rotate(-45deg);
+}
+
+.burger__panel {
+  gap: var(--gap-xs);
+}
+
+/* Recomendar: lo primero de la hoja, a lo ancho y con su texto entero. Hueso
+   sobre negro como en la barra de escritorio, y la nota late igual. */
+.burger__rec {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 3rem;
+  margin-bottom: var(--gap-sm);
+  padding: 0.7rem 1.2rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--bone);
+}
+
+.burger__rec svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: rec-beat 2.6s var(--ease-out) infinite;
+}
+
+.burger__rec:active {
+  transform: scale(0.98);
+}
+
+/* Lista o cuadrícula: dos botones grandes, con dibujo y nombre. */
+.burger__views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap-xs);
+}
+
+.burger__view {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  transition:
+    color var(--dur-fast),
+    background var(--dur-fast),
+    border-color var(--dur-fast);
+}
+
+.burger__view svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: currentColor;
+}
+
+.burger__view--on {
+  border-color: var(--bone);
+  color: var(--ink);
+  background: var(--bone);
+}
+
+/* Volumen: el mismo mando de la barra, pero la raya ocupa todo el ancho. */
+.burger__vol {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: 2.75rem;
+  padding: 0 0.2rem;
+}
+
+.burger__vol .vol {
+  flex: 1;
+  min-width: 0;
+  gap: var(--gap-sm);
+}
+
+.burger__vol .vol__range.vol__range {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.burger__pct {
+  flex: none;
+  min-width: 2.6rem;
+  text-align: right;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
 }
 
 /* ---------- Buscador y orden ---------- */
@@ -4137,7 +4332,9 @@ body.is-now .rail {
     align-items: center;
     gap: 0.35rem;
     min-width: 0;
-    max-width: min(42vw, 100%);
+    /* Sin volumen ni vista en la barra (van en el menú hamburguesa), el nombre
+       de la playlist tiene más lugar. */
+    max-width: min(58vw, 100%);
     padding: 0.32rem 0.6rem 0.32rem 0.75rem;
     border: 1px solid var(--line);
     border-radius: 999px;
@@ -4831,7 +5028,7 @@ body.is-modal .rail {
 }
 
 .rec__field span {
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   line-height: 1.6;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
@@ -5424,7 +5621,7 @@ body.is-modal .drawer {
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: #07070a;
+  background: #0e0e13;
   animation: now-in var(--dur-slow) var(--ease-out);
 }
 
@@ -5432,7 +5629,8 @@ body.is-modal .drawer {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: pointer;
+  /* El cursor (unos corchetes) se dibuja en el lienzo, en la grilla. */
+  cursor: none;
   /* Arrastrar el dedo deforma el fondo, como el mouse: sin esto el navegador
      se queda con el gesto y los pointermove no llegan. */
   touch-action: none;

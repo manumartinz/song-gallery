@@ -24,6 +24,7 @@ import Toast from './components/Toast.jsx';
 import Tour from './components/Tour.jsx';
 import Toolbar from './components/Toolbar.jsx';
 import ViewToggle from './components/ViewToggle.jsx';
+import MobileMenu from './components/MobileMenu.jsx';
 import VolumeControl from './components/VolumeControl.jsx';
 import { EmptySource, EmptyState, ErrorState, LoadingList, NoMatches } from './components/States.jsx';
 import {
@@ -917,7 +918,9 @@ export default function App() {
         {
           title: 'Elegir qué escuchar',
           art: compact ? 'choose-compact' : 'choose',
-          text: `${compact ? 'En el menú de arriba' : 'A la izquierda'} están mis playlists, los álbumes que vengo escuchando, «mi mes» y lo que más escuché cada año.`,
+          text: `${
+            compact ? 'Tocando el nombre de la playlist, arriba,' : 'A la izquierda'
+          } están mis playlists, los álbumes que vengo escuchando, «mi mes» y lo que más escuché cada año.`,
         },
         moodEnabled && !compact && {
           title: 'Buscar por ánimo',
@@ -938,15 +941,10 @@ export default function App() {
           }.`,
         },
         {
-          title: 'Al final de la lista',
-          art: 'end',
-          text: 'Prendé la radio, que salta por todo lo de la web al azar, o jugá a adivinar la canción por el fragmento.',
-        },
-        {
           title: 'Tu turno',
           art: compact ? 'turn-compact' : 'turn',
           text: compact
-            ? 'Si tenés una canción para mí, tocá el botón redondo con la nota: está siempre arriba.'
+            ? 'Si tenés una canción para mí, abrí el menú ☰ de arriba a la derecha: «Recomendame una canción» es lo primero. Ahí también cambiás la vista y el volumen.'
             : 'Si tenés una canción para mí, «Recomendame una» está siempre arriba. Y con ? ves todos los atajos de teclado.',
         },
       ].filter(Boolean),
@@ -1312,7 +1310,8 @@ export default function App() {
             {/* Recomendar es la mitad de la idea del sitio (el splash la
                 promete): va en la barra fija, a la vista desde cualquier
                 fuente y a cualquier altura, y no solo al pie. */}
-            <Recommend className="rec__cta">Recomendame una</Recommend>
+            {/* En el teléfono va dentro del menú hamburguesa, con su texto. */}
+            {compact ? null : <Recommend className="rec__cta">Recomendame una</Recommend>}
             <PlaylistMenu
               entries={entries}
               /* Con un album abierto no hay pestaña encendida, y esta bien asi:
@@ -1332,7 +1331,7 @@ export default function App() {
               onSubmit={handleAddPlaylist}
               onRemove={handleRemovePlaylist}
             />
-            {data ? (
+            {data && !compact ? (
               <>
                 <VolumeControl
                   volume={player.volume}
@@ -1343,6 +1342,16 @@ export default function App() {
                 <ViewToggle view={view} onChange={setView} />
               </>
             ) : null}
+            {/* Teléfono: recomendar, vista y volumen, en una hoja. */}
+            <MobileMenu
+              controls={Boolean(data)}
+              view={view}
+              onView={setView}
+              volume={player.volume}
+              muted={player.muted}
+              onVolume={setVolume}
+              onToggleMute={toggleMute}
+            />
           </div>
         </header>
 
@@ -1533,7 +1542,9 @@ export default function App() {
                 <TrackGrid
                   {...viewProps}
                   mosaic={isAlbum ? data.art?.lg || data.image : null}
-                  onSimilar={similarEnabled ? setSimilarSeed : null}
+                  /* En el teléfono no: en celdas tan chicas era un botón más
+                     que tocar sin querer. */
+                  onSimilar={similarEnabled && !compact ? setSimilarSeed : null}
                   moreCount={moreCount}
                   moreUrl={data.externalUrl}
                 />

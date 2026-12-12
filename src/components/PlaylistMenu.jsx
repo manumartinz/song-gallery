@@ -184,6 +184,7 @@ export default function PlaylistMenu({
             setAdding={setAdding}
             onSubmit={onSubmit}
             onDone={() => setOpen(false)}
+            label="Agregá tu playlist"
           />
 
           {/* La que arman quienes escuchan, aparte y después del alta, igual

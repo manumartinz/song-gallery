@@ -120,7 +120,10 @@ function RecommendModal({ onClose }) {
       className="modal"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="rec-title"
+      /* El formulario no lleva título visible (solo la X): el lector de
+         pantalla anuncia este nombre. Enviado, el «Gracias». */
+      aria-labelledby={status === 'sent' ? 'rec-title' : undefined}
+      aria-label={status === 'sent' ? undefined : 'Recomendame una canción'}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -148,12 +151,7 @@ function RecommendModal({ onClose }) {
           <>
             <form className="rec" onSubmit={submit}>
               <label className="rec__field rec__field--wide rec__field--lead">
-                {/* El modal no lleva titulo, solo la X: esta etiqueta es lo que
-                    anuncia el lector de pantalla. */}
-                <span id="rec-title">
-                  Recomendame una canción que te guste, que tengas dando vueltas o que simplemente
-                  pienses que me puede gustar
-                </span>
+                <span>Nombre de la canción</span>
                 <input
                   ref={firstRef}
                   name="song"
@@ -165,7 +163,7 @@ function RecommendModal({ onClose }) {
                 />
               </label>
               <label className="rec__field rec__field--wide">
-                <span>Tu nombre (así sé quién sos)</span>
+                <span>Tu nombre</span>
                 <input
                   name="name"
                   required
@@ -175,7 +173,7 @@ function RecommendModal({ onClose }) {
                 />
               </label>
               <label className="rec__field rec__field--wide">
-                <span>Algo que quieras contarme (si querés)</span>
+                <span>Algo que quieras contarme</span>
                 <textarea name="message" maxLength={400} rows={3} />
               </label>
               {/* Trampa para bots: invisible para las personas. */}

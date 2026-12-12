@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { readBeatEnergy, readSpectrum } from '../lib/analyser.js';
-import { BACKGROUNDS, isBright, isFaint } from '../lib/asciiBackgrounds.js';
+import { BACKGROUNDS, bright, isBright, isFaint } from '../lib/asciiBackgrounds.js';
 import { coverPalette, PALETTE_SIZE, vividColor } from '../lib/color.js';
 import { formatSeconds } from '../lib/format.js';
 
@@ -32,11 +32,15 @@ const FONT = 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospa
 // De menos a más tinta, para la portada.
 const RAMP = " .'`^\",:;Il!i~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
 const FPS = 30;
-const BG = '#07070a';
+const BG = '#0e0e13'; // un poco más claro que el negro de la página
 const INK = '#f4f1ea';
 
 const VOL_BAR = 10; // celdas de la barra de volumen
-const CRUMBLE_BAND = 4; // columnas del borde de la portada que se deshacen
+// La ola del clic: cuánto dura (s), qué tan ancha es su cresta y cuánto empuja (celdas).
+const RIPPLE_LIFE = 1.8;
+const RIPPLE_W = 4;
+const RIPPLE_AMP = 2.6;
+const RIPPLE_RAMP = '.:-=+';
 
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 // Ruido determinista por fila y tiempo: para los cortes de la portada.
@@ -81,14 +85,8 @@ const POSTER = typeof location !== 'undefined' && new URLSearchParams(location.s
 const IDLE_BEAT_MS = 500;
 const IDLE_BACKGROUND = BACKGROUNDS.find((b) => b.id === 'letra') || BACKGROUNDS[0];
 
-// Las cuatro combinaciones de tinte y bordes; al azar y distinta de la anterior.
-const randomStyle = (previous) => {
-  const code = (m) => (m ? (m.tint ? 1 : 0) + (m.crumble ? 2 : 0) : -1);
-  let n;
-  do n = Math.floor(Math.random() * 4);
-  while (n === code(previous));
-  return { tint: Boolean(n & 1), crumble: Boolean(n & 2) };
-};
+// El tinte por zonas, al azar en cada canción.
+const randomStyle = () => ({ tint: Math.random() < 0.5 });
 
 export default function AsciiScene({
   track,
@@ -118,7 +116,7 @@ export default function AsciiScene({
   const position = useRef(0);
   /* El puntero, en píxeles CSS del lienzo. `at` es cuándo se movió por
      última vez: quieto un rato, la deformación se apaga sola. */
-  const pointer = useRef({ x: 0, y: 0, at: -Infinity, inside: false, speed: 0 });
+  const pointer = useRef({ x: 0, y: 0, at: -Infinity, inside: false, speed: 0, vx: 0, vy: 0 });
   const onPointerMove = (event) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - rect.left;
@@ -126,30 +124,48 @@ export default function AsciiScene({
     const p = pointer.current;
     const now = performance.now();
     const dt = Math.max(1, now - p.at);
-    const moved = p.inside ? Math.hypot(x - p.x, y - p.y) : 0;
-    // Velocidad en px/s, suavizada: de ella sale el remolino.
-    p.speed += ((moved / dt) * 1000 - p.speed) * 0.3;
-    Object.assign(p, { x, y, at: now, inside: true });
+    const dx = p.inside ? x - p.x : 0;
+    const dy = p.inside ? y - p.y : 0;
+    // Velocidad en px/s, suavizada: de ella salen el remolino y el arrastre.
+    p.speed += ((Math.hypot(dx, dy) / dt) * 1000 - p.speed) * 0.3;
+    p.vx += ((dx / dt) * 1000 - p.vx) * 0.3;
+    p.vy += ((dy / dt) * 1000 - p.vy) * 0.3;
+    Object.assign(p, { x, y, at: now, inside: true, mouse: event.pointerType === 'mouse' });
   };
   const onPointerLeave = () => {
     pointer.current.inside = false;
   };
+  // Cada clic o toque suelta una ola desde ese punto (en píxeles CSS).
+  const ripples = useRef([]);
+  // Dónde está la portada, en píxeles CSS: un clic ahí pausa.
+  const coverBox = useRef(null);
   /* Al tacto, como las historias: el tercio izquierdo vuelve a la anterior,
-     el derecho pasa a la siguiente y el centro pausa. Con el mouse, cualquier
-     clic pausa. Arrastrar (deformar el fondo) no cuenta como toque. */
+     el derecho pasa a la siguiente y el centro pausa. Con el mouse, el clic
+     hace una ola y solo pausa si cae sobre la portada (o arranca, si no suena
+     nada). Arrastrar (deformar el fondo) no cuenta como toque. */
   const press = useRef(null);
   const onPointerDown = (event) => {
     press.current = { x: event.clientX, y: event.clientY, type: event.pointerType };
+    const rect = event.currentTarget.getBoundingClientRect();
+    ripples.current.push({ x: event.clientX - rect.left, y: event.clientY - rect.top, at: performance.now() });
+    if (ripples.current.length > 6) ripples.current.shift();
   };
   const onTap = (event) => {
     const p = press.current;
     press.current = null;
     if (p && Math.hypot(event.clientX - p.x, event.clientY - p.y) > 12) return;
+    const rect = event.currentTarget.getBoundingClientRect();
     if (p && p.type !== 'mouse' && track) {
-      const rect = event.currentTarget.getBoundingClientRect();
       const at = (event.clientX - rect.left) / rect.width;
       if (at < 0.3) return onPrev?.();
       if (at > 0.7) return onNext?.();
+    }
+    if (p && p.type === 'mouse' && track) {
+      const box = coverBox.current;
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const onCover = box && x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height;
+      if (!onCover) return;
     }
     onToggle();
   };
@@ -159,10 +175,7 @@ export default function AsciiScene({
                  detrás del fondo animado, como una capa lejana.
        tinte  -> cada zona del fondo toma el color de la parte de la portada
                  que tiene más cerca, como si la portada se derramara.
-       bordes -> los bordes de la portada se deshacen en caracteres que se
-                 desprenden hacia el fondo.
-     Tinte y bordes cambian con cada canción, como los fondos: una combinación
-     al azar (también ninguna), sin repetir la anterior. */
+     El tinte se sortea con cada canción, como cambian los fondos. */
   const modes = useRef(randomStyle());
   // El fondo: cuál toca y cuándo cambió, para el fundido de entrada.
   const background = useRef({ index: Math.floor(Math.random() * BACKGROUNDS.length), at: -Infinity });
@@ -175,7 +188,7 @@ export default function AsciiScene({
     const id = track?.id || null;
     if (id && lastTrackId.current && id !== lastTrackId.current) {
       nextBackground();
-      modes.current = randomStyle(modes.current);
+      modes.current = randomStyle();
     }
     if (id) lastTrackId.current = id;
   }, [track?.id]);
@@ -209,8 +222,7 @@ export default function AsciiScene({
         event.stopPropagation();
         onClose();
       } else if (!event.metaKey && !event.ctrlKey && !event.altKey) {
-        if (event.key === 'b') nextBackground();
-      }
+        if (event.key === 'b') nextBackground();      }
     };
     window.addEventListener('keydown', onKeyDown, true);
     document.body.classList.add('is-now', 'is-ascii');
@@ -231,12 +243,10 @@ export default function AsciiScene({
     // El mapa de color del tinte por zonas, chico: la GPU lo estira suave.
     const tintMap = document.createElement('canvas');
     let tintKey = '';
-    let particlesUrl = null;
     let deepKey = '';
     const deep = document.createElement('canvas');
     let deepOk = false;
     let closeColor = '';
-    const particles = [];
 
     let grid = null; // medidas de la rejilla; se rehacen al cambiar el tamaño
     let lumaKey = '';
@@ -290,6 +300,14 @@ export default function AsciiScene({
     let bgState = null;
     let warp = 0; // cuánto deforma el puntero ahora mismo, de 0 a 1
     let bgKey = '';
+    /* La portada tiene su propio audio, más lento que el del fondo: graves y
+       energía que suben y bajan sin saltos, y cada celda que se acerca a su
+       valor nuevo de a poco en vez de cambiar de carácter de golpe. */
+    let coverBass = 0;
+    let coverMid = 0;
+    let coverEnergy = 0;
+    let coverPhase = 0;
+    let coverVals = null;
 
     const measure = () => {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -306,8 +324,50 @@ export default function AsciiScene({
       const cols = Math.floor(width / charW);
       const rows = Math.floor(height / lineH);
 
-      // El campo llega hasta el progreso; debajo quedan volumen, progreso y ayuda.
-      const fieldEnd = POSTER ? rows : rows - 3;
+      const x0 = (width - cols * charW) / 2;
+      const volText = 5 + VOL_BAR + 6; // «vol [##########] 100%»
+
+      /* Los controles de abajo: volumen, progreso y ayuda.
+         - En la computadora, en la grilla del campo y a todo lo ancho: el
+           volumen a la derecha del progreso (o en su fila, si no entra).
+         - En el teléfono el campo baja a 8 px y así no se leían ni se podían
+           tocar: llevan su propia letra, más grande, y van centrados, con el
+           volumen en su fila encima del progreso si no entra al lado. */
+      const mobile = canvas.clientWidth <= 720;
+      let ctl;
+      if (mobile) {
+        const ctlFont = clamp(Math.round(canvas.clientWidth / 30), 12, 15) * ratio;
+        context.font = `${ctlFont}px ${FONT}`;
+        const ctlCharW = context.measureText('M').width;
+        const ctlLineH = Math.round(ctlFont * 1.5);
+        const ctlCols = Math.floor(width / ctlCharW);
+        const blockCols = Math.min(ctlCols - 2, 72);
+        const blockX0 = (width - blockCols * ctlCharW) / 2;
+        const volWide = blockCols >= 60;
+        const helpY = height - Math.round(ctlLineH * 0.4) - ctlLineH; // con aire abajo
+        const progY = helpY - ctlLineH;
+        const volY = volWide ? progY : progY - ctlLineH;
+        ctl = {
+          ctlFont, ctlCharW, ctlLineH, ctlCols, blockCols, blockX0, volWide, helpY, progY, volY,
+          ctlX0: (width - ctlCols * ctlCharW) / 2,
+          volX: volWide ? blockX0 + (blockCols - volText) * ctlCharW : (width - volText * ctlCharW) / 2,
+        };
+        context.font = `${font}px ${FONT}`;
+      } else {
+        const volWide = cols >= 70;
+        ctl = {
+          ctlFont: font, ctlCharW: charW, ctlLineH: lineH, ctlCols: cols, blockCols: cols,
+          ctlX0: x0, blockX0: x0, volWide,
+          helpY: (rows - 1) * lineH,
+          progY: (rows - 2) * lineH,
+          volY: (volWide ? rows - 2 : rows - 3) * lineH,
+          volX: x0 + (volWide ? cols - volText - 1 : Math.floor((cols - volText) / 2)) * charW,
+        };
+      }
+      const { ctlCharW, ctlLineH, volX, volY } = ctl;
+
+      // El campo llega hasta una fila antes de los controles.
+      const fieldEnd = POSTER ? rows : mobile ? Math.max(8, Math.floor(volY / lineH) - 1) : rows - 3;
       const top = 4; // título, artista y un respiro
       const room = Math.max(4, fieldEnd - top - 1);
       // La portada es cuadrada en píxeles, no en celdas: las celdas son altas.
@@ -319,35 +379,35 @@ export default function AsciiScene({
       const coverY = top + Math.floor((room - coverRows) / 2);
       const bars = Math.max(8, Math.floor(cols / 3)); // bandas del análisis
 
-      /* Volumen: «vol [##########] 60%». En pantallas anchas, a la derecha del
-         progreso; en las angostas, en su fila, justo encima del progreso. */
-      const volText = 5 + VOL_BAR + 6; // "vol [" + barra + "] 100%"
-      const volWide = cols >= 70;
-      const volCol = volWide ? cols - volText - 1 : Math.floor((cols - volText) / 2);
-      const volRow = volWide ? rows - 2 : rows - 3;
-      const x0 = (width - cols * charW) / 2;
-      const cell = (col, row) => ({
-        left: (x0 + col * charW) / ratio,
-        top: (row * lineH) / ratio,
-      });
-      const at = cell(volCol, volRow);
+      /* El botón de silencio y el range de verdad, invisibles sobre «vol» y la
+         barra. En el teléfono, al menos 40 px de alto y centrados en la fila:
+         es lo que pide un dedo, aunque la fila mida menos. */
+      const hit = mobile ? Math.max(ctlLineH / ratio, 40) : ctlLineH / ratio;
+      const hitTop = (volY + ctlLineH / 2) / ratio - hit / 2;
       if (muteRef.current) {
         Object.assign(muteRef.current.style, {
-          left: `${at.left}px`,
-          top: `${at.top}px`,
-          width: `${(3 * charW) / ratio}px`,
-          height: `${lineH / ratio}px`,
+          left: `${volX / ratio}px`,
+          top: `${hitTop}px`,
+          width: `${(3 * ctlCharW) / ratio}px`,
+          height: `${hit}px`,
         });
       }
       if (rangeRef.current) {
-        const bar = cell(volCol + 4, volRow);
         Object.assign(rangeRef.current.style, {
-          left: `${bar.left}px`,
-          top: `${bar.top}px`,
-          width: `${((VOL_BAR + 2) * charW) / ratio}px`,
-          height: `${lineH / ratio}px`,
+          left: `${(volX + 4 * ctlCharW) / ratio}px`,
+          top: `${hitTop}px`,
+          width: `${((VOL_BAR + 2) * ctlCharW) / ratio}px`,
+          height: `${hit}px`,
         });
       }
+
+      coverBox.current = {
+        left: (x0 + coverX * charW) / ratio,
+        top: (coverY * lineH) / ratio,
+        width: (coverCols * charW) / ratio,
+        height: (coverRows * lineH) / ratio,
+      };
+      coverVals = null;
 
       layer.width = Math.ceil(coverCols * charW);
       layer.height = coverRows * lineH;
@@ -358,12 +418,11 @@ export default function AsciiScene({
       grid = {
         width, height, font, charW, lineH, cols, rows, ratio, x0,
         fieldEnd, coverRows, coverCols, coverX, coverY, bars,
-        volWide, volCol, volRow, volText,
+        ...ctl, volText, mobile,
       };
       lumaKey = '';
       tintKey = '';
       deepKey = '';
-      particles.length = 0; // estaban en celdas de la grilla anterior
     };
     measure();
 
@@ -516,6 +575,10 @@ export default function AsciiScene({
       while (rings.length && rings[0].r > Math.max(cols, rows * 2)) rings.shift();
 
       phase += dt * (props.reducedMotion ? 0.6 : 1.1 + bass * 7);
+      coverBass += (bass - coverBass) * 0.1;
+      coverMid += (mid - coverMid) * 0.1;
+      coverEnergy += (energy - coverEnergy) * 0.08;
+      coverPhase += dt * (props.reducedMotion ? 0.3 : 0.9 + coverBass * 2.2);
 
       /* El color del fondo: el vivo de la portada que suena. Si no hay (nada
          sonando, portada en blanco y negro o sin CORS), el acento de la página. */
@@ -566,6 +629,8 @@ export default function AsciiScene({
         aspect,
         reach,
         coverR: coverCols / 2,
+        cover: hasCover, // si hay portada en el centro (los fondos pueden esquivarla)
+        mobile: g.mobile, // pantalla de teléfono (720 px o menos)
         title: props.track?.title || IDLE_NAME,
         artist: props.track?.artistLine || null,
       };
@@ -576,13 +641,58 @@ export default function AsciiScene({
          mueve rápido ese punto además gira (un remolino). Se enciende al
          moverlo y se apaga suave cuando se queda quieto o sale del lienzo. */
       const hand = pointer.current;
-      const wanted = hand.inside && now - hand.at < 1500 ? 1 : 0;
-      warp += (wanted - warp) * (wanted > warp ? 0.35 : 0.06);
+      const wanted = hand.inside && now - hand.at < 2200 ? 1 : 0;
+      warp += (wanted - warp) * (wanted > warp ? 0.35 : 0.05);
       hand.speed *= 0.9;
+      hand.vx *= 0.9;
+      hand.vy *= 0.9;
       const mx = (hand.x * g.ratio - x0) / charW;
       const my = (hand.y * g.ratio) / lineH;
-      const radius = clamp(cols * 0.09, 8, 16); // en columnas
-      const swirl = props.reducedMotion ? 0 : clamp(hand.speed / 900, 0, 1.4);
+      const radius = clamp(cols * 0.15, 10, 28); // en columnas
+      const swirl = props.reducedMotion ? 0 : clamp(hand.speed / 600, 0, 2.2);
+      /* Arrastre: cada celda cerca del puntero muestra lo que había detrás de
+         él, así el fondo se va pegado al mouse en la dirección en que se mueve. */
+      const dragMax = radius * 0.6;
+      const dragX = props.reducedMotion ? 0 : clamp(((hand.vx * g.ratio) / charW) * 0.06, -dragMax, dragMax);
+      const dragY = props.reducedMotion ? 0 : clamp(((hand.vy * g.ratio) / lineH) * 0.06, -dragMax / aspect, dragMax / aspect);
+
+      // Las olas de los clics, en celdas: centro, radio de la cresta y fuerza.
+      const waves = [];
+      ripples.current = ripples.current.filter((r) => now - r.at < RIPPLE_LIFE * 1000);
+      if (!props.reducedMotion) {
+        const rippleSpeed = Math.max(cols, g.fieldEnd * aspect) * 0.55; // columnas por segundo
+        for (const r of ripples.current) {
+          const age = (now - r.at) / 1000;
+          waves.push({
+            x: (r.x * g.ratio - x0) / charW,
+            y: (r.y * g.ratio) / lineH,
+            r: age * rippleSpeed,
+            fade: (1 - age / RIPPLE_LIFE) ** 1.5,
+          });
+        }
+      }
+      /* Dónde cae la ola en (x, y): corre el punto de donde se lee la celda
+         (hacia afuera en la cresta, hacia adentro en el valle) y deja en
+         `rippleCrest` cuánto de cresta hay ahí, de 0 a 1. */
+      let rippleX = 0;
+      let rippleY = 0;
+      let rippleCrest = 0;
+      const ripple = (x, y) => {
+        rippleX = x;
+        rippleY = y;
+        rippleCrest = 0;
+        for (const w of waves) {
+          const ox = x - w.x;
+          const oy = (y - w.y) * aspect;
+          const d = Math.sqrt(ox * ox + oy * oy) || 1;
+          const off = d - w.r;
+          if (off <= -RIPPLE_W || off >= RIPPLE_W) continue;
+          const push = Math.sin((off / RIPPLE_W) * Math.PI) * w.fade * RIPPLE_AMP;
+          rippleX -= (ox / d) * push;
+          rippleY -= ((oy / d) * push) / aspect;
+          rippleCrest = Math.max(rippleCrest, (1 - Math.abs(off) / RIPPLE_W) * w.fade);
+        }
+      };
 
       const mode = modes.current;
       const palette = props.track ? cover.current.palette : null;
@@ -604,8 +714,6 @@ export default function AsciiScene({
         }
         hasDeep = deepOk;
       }
-      // Sin marco: el fondo deja libre justo la portada y la toca.
-      const crumble = mode.crumble && props.track && !props.reducedMotion;
 
       fieldContext.globalCompositeOperation = 'source-over';
       fieldContext.clearRect(0, 0, field.width, field.height);
@@ -627,25 +735,39 @@ export default function AsciiScene({
             strong += ' ';
             continue;
           }
-          let sx = x;
-          let sy = y;
+          let fx = x;
+          let fy = y;
           if (warp > 0.01) {
             const ox = x - mx;
             const oy = (y - my) * aspect;
             const dist = Math.sqrt(ox * ox + oy * oy);
             if (dist < radius) {
               const k = (1 - dist / radius) ** 2 * warp;
-              const lens = 1 - k * 0.7;
-              const turn = swirl * k * 2.2;
+              const lens = 1 - k * 0.85;
+              const turn = swirl * k * 2.6;
               const cos = Math.cos(turn);
               const sin = Math.sin(turn);
               const rx = (ox * cos - oy * sin) * lens;
               const ry = (ox * sin + oy * cos) * lens;
-              sx = Math.min(cols - 1, Math.max(0, Math.round(mx + rx)));
-              sy = Math.min(g.fieldEnd - 1, Math.max(0, Math.round(my + ry / aspect)));
+              fx = mx + rx - dragX * k;
+              fy = my + ry / aspect - dragY * k;
             }
           }
-          const cell = pattern.cell(bgState, sx, sy, frame);
+          let crest = 0;
+          if (waves.length) {
+            ripple(fx, fy);
+            fx = rippleX;
+            fy = rippleY;
+            crest = rippleCrest;
+          }
+          const sx = Math.min(cols - 1, Math.max(0, Math.round(fx)));
+          const sy = Math.min(g.fieldEnd - 1, Math.max(0, Math.round(fy)));
+          let cell = pattern.cell(bgState, sx, sy, frame);
+          // En la cresta de una ola el fondo se enciende, y donde no había nada aparece.
+          if (crest > 0.35) {
+            const ch = cell[cell.length - 1];
+            cell = ch === ' ' ? RIPPLE_RAMP[Math.floor(crest * (RIPPLE_RAMP.length - 1))] : crest > 0.6 ? bright(ch) : ch;
+          }
           if (isBright(cell)) {
             low += ' ';
             dim += ' ';
@@ -708,60 +830,6 @@ export default function AsciiScene({
       context.globalAlpha = 1;
       context.drawImage(field, 0, 0);
 
-      /* Partículas: caracteres que se desprenden del borde de la portada y se
-         van hacia afuera, del color del lugar de donde salen. Más en cada beat. */
-      if (cover.current.url !== particlesUrl) {
-        particlesUrl = cover.current.url;
-        particles.length = 0;
-      }
-      if (crumble && playing) {
-        const spawn = dt * (18 + energy * 40) + (kick ? 14 : 0);
-        const count = Math.floor(spawn) + (Math.random() < spawn % 1 ? 1 : 0);
-        for (let n = 0; n < count; n += 1) {
-          const side = Math.floor(Math.random() * 4);
-          const t = Math.random();
-          const px = side < 2 ? coverX + t * coverCols : side === 2 ? coverX : coverX + coverCols - 1;
-          const py = side < 2 ? (side === 0 ? coverY : coverY + coverRows - 1) : coverY + t * coverRows;
-          const ox = px - cx;
-          const oy = (py - cy) * aspect;
-          const len = Math.hypot(ox, oy) || 1;
-          const speed = 3 + Math.random() * 7 + energy * 6;
-          const u = clamp((px - coverX) / coverCols);
-          const v = clamp((py - coverY) / coverRows);
-          const from = palette
-            ? (Math.min(PALETTE_SIZE - 1, Math.floor(v * PALETTE_SIZE)) * PALETTE_SIZE +
-                Math.min(PALETTE_SIZE - 1, Math.floor(u * PALETTE_SIZE))) * 4
-            : -1;
-          particles.push({
-            x: px,
-            y: py,
-            vx: (ox / len) * speed,
-            vy: ((oy / len) * speed) / aspect,
-            life: 1,
-            fade: 1 / (1.1 + Math.random() * 1.2),
-            ch: RAMP[20 + Math.floor(Math.random() * (RAMP.length - 20))],
-            color: from >= 0 ? `rgb(${palette[from]}, ${palette[from + 1]}, ${palette[from + 2]})` : tint,
-          });
-        }
-        if (particles.length > 220) particles.splice(0, particles.length - 220);
-      }
-      for (let i = particles.length - 1; i >= 0; i -= 1) {
-        const q = particles[i];
-        q.x += q.vx * dt;
-        q.y += q.vy * dt;
-        q.life -= q.fade * dt;
-        if (q.life <= 0 || !crumble) {
-          particles.splice(i, 1);
-          continue;
-        }
-        const col = Math.round(q.x);
-        const row = Math.round(q.y);
-        if (col < 0 || col >= cols || row < 0 || row >= g.fieldEnd) continue;
-        context.globalAlpha = q.life * 0.9;
-        context.fillStyle = q.color;
-        context.fillText(q.ch, x0 + col * charW, row * lineH);
-      }
-
       /* ---------- Portada ---------- */
       if (hasCover) {
         const image = cover.current.image;
@@ -778,33 +846,45 @@ export default function AsciiScene({
         layerContext.textBaseline = 'top';
         layerContext.fillStyle = '#fff';
 
-        const tick = Math.floor(now / 70);
+        /* Primero el valor de cada celda con la música, y que se acerque de a
+           poco al nuevo: así la portada respira en vez de titilar. */
+        const cells = coverCols * coverRows;
+        const fresh = !coverVals || coverVals.length !== cells;
+        if (fresh) coverVals = new Float32Array(cells);
+        const ease = props.reducedMotion ? 1 : 0.28;
         for (let y = 0; y < coverRows; y += 1) {
-          let row = '';
           for (let x = 0; x < coverCols; x += 1) {
+            const i = y * coverCols + x;
             const dx = x - coverCols / 2;
             const dy = (y - coverRows / 2) * aspect;
             const d = Math.sqrt(dx * dx + dy * dy);
-            const base = lum ? lum[y * coverCols + x] : 0.35 + 0.25 * Math.sin(x * 0.3) * Math.cos(y * 0.4);
-            const wave = props.reducedMotion ? 0 : Math.sin(d * 0.45 - phase * 1.4) * bass * 0.32;
-            const v = clamp(base * (0.75 + energy * 0.5) + wave + mid * 0.08);
-            // Con «bordes», cuanto más cerca del borde, más celdas faltan.
-            if (crumble) {
-              const edge = Math.min(x, coverCols - 1 - x, y * aspect, (coverRows - 1 - y) * aspect);
-              if (edge < CRUMBLE_BAND) {
-                const gone = (1 - edge / CRUMBLE_BAND) ** 1.5 * 0.8;
-                if (hash(x * 13.7 + y, Math.floor(now / 380) + x) < gone) {
-                  row += ' ';
-                  continue;
-                }
-              }
+            const base = lum ? lum[i] : 0.35 + 0.25 * Math.sin(x * 0.3) * Math.cos(y * 0.4);
+            const wave = props.reducedMotion ? 0 : Math.sin(d * 0.3 - coverPhase) * coverBass * 0.22;
+            const target = clamp(base * (0.78 + coverEnergy * 0.4) + wave + coverMid * 0.06);
+            coverVals[i] = fresh ? target : coverVals[i] + (target - coverVals[i]) * ease;
+          }
+        }
+
+        const tick = Math.floor(now / 180);
+        for (let y = 0; y < coverRows; y += 1) {
+          let row = '';
+          for (let x = 0; x < coverCols; x += 1) {
+            // La ola de un clic también cruza la portada: la ondula y la enciende.
+            let v;
+            if (waves.length) {
+              ripple(coverX + x, coverY + y);
+              const sx = Math.min(coverCols - 1, Math.max(0, Math.round(rippleX - coverX)));
+              const sy = Math.min(coverRows - 1, Math.max(0, Math.round(rippleY - coverY)));
+              v = clamp(coverVals[sy * coverCols + sx] + rippleCrest * 0.35);
+            } else {
+              v = coverVals[y * coverCols + x];
             }
             row += RAMP[Math.floor(v * (RAMP.length - 1))];
           }
-          // Los agudos cortan filas sueltas y las corren de lado.
+          // Los agudos corren de lado alguna fila suelta, poco y no muy seguido.
           let shift = 0;
-          if (!props.reducedMotion && playing && hash(y, tick) < treble * 0.22) {
-            shift = Math.round((hash(y + 7, tick) - 0.5) * 2 * (2 + treble * 10));
+          if (!props.reducedMotion && playing && hash(y, tick) < treble * 0.08) {
+            shift = Math.round((hash(y + 7, tick) - 0.5) * 2 * (1 + treble * 4));
           }
           if (shift) {
             // Sin marco ni margen, correrla dejaría un hueco negro en el borde:
@@ -821,7 +901,7 @@ export default function AsciiScene({
         if (image && lum) {
           layerContext.globalCompositeOperation = 'source-in';
           layerContext.drawImage(image, 0, 0, layer.width, layer.height);
-          context.globalAlpha = clamp(0.8 + energy * 0.4);
+          context.globalAlpha = clamp(0.8 + coverEnergy * 0.4);
         } else {
           layerContext.globalCompositeOperation = 'source-in';
           layerContext.fillStyle = tint;
@@ -855,12 +935,17 @@ export default function AsciiScene({
       context.globalAlpha = 1;
       context.fillStyle = INK;
       if (props.sourceName) {
-        // Arriba a la izquierda; termina antes de la otra esquina, donde va el botón de salir.
-        const room = Math.max(0, cols - 1 - 8);
+        /* Arriba a la izquierda; termina antes de la otra esquina, donde va el
+           botón de salir (lo que ocupan 8 columnas de la grilla). En el
+           teléfono, con la letra de los controles: la de la grilla no se leía. */
+        if (g.mobile) context.font = `${g.ctlFont}px ${FONT}`;
+        const w = g.mobile ? g.ctlCharW : charW;
+        const room = Math.max(0, Math.floor((cols * charW - 9 * charW) / w) - 1);
         const label = props.sourceName.length > room ? `${props.sourceName.slice(0, room - 1)}…` : props.sourceName;
-        context.globalAlpha = 0.5;
+        context.globalAlpha = g.mobile ? 0.6 : 0.5;
         // Sin lugar ni para una letra y los puntos suspensivos, no va.
         if (room >= 2) context.fillText(label, x0 + charW, lineH * 0.5);
+        context.font = `${g.font}px ${FONT}`;
       }
       if (props.track) {
         /* Justo encima de la portada, pegados a ella. Se limpia el
@@ -889,23 +974,28 @@ export default function AsciiScene({
         closeColor = tint;
         closeRef.current.style.color = tint;
       }
+      // Con su letra, más grande; el texto va centrado en el alto de su fila.
+      context.font = `${g.ctlFont}px ${FONT}`;
+      const inRow = g.mobile ? (g.ctlLineH - g.ctlFont * 1.1) / 2 : 0;
       context.globalAlpha = 0.85;
       context.fillStyle = tint;
       const total = props.duration || 30;
       const at = props.track ? position.current : 0;
-      const status = playing ? ' > ' : ' || ';
-      const left = `${status}${formatSeconds(at)} [`;
-      const right = `] ${formatSeconds(total)} `;
-      const span = Math.max(4, cols - left.length - right.length - (g.volWide ? g.volText + 2 : 0));
+      // En la computadora, con un espacio de margen a cada lado como siempre.
+      const edge = g.mobile ? '' : ' ';
+      const status = playing ? '> ' : '|| ';
+      const left = `${edge}${status}${formatSeconds(at)} [`;
+      const right = `] ${formatSeconds(total)}${edge}`;
+      const span = Math.max(4, g.blockCols - left.length - right.length - (g.volWide ? g.volText + (g.mobile ? 3 : 2) : 0));
       const done = Math.round(clamp(at / total) * span);
       const bar = '#'.repeat(done) + '.'.repeat(span - done);
-      context.fillText(left + bar + right, x0, (rows - 2) * lineH);
+      context.fillText(left + bar + right, g.blockX0, g.progY + inRow);
 
       const level = props.muted ? 0 : clamp(props.volume ?? 1);
       const filled = Math.round(level * VOL_BAR);
       const volume = `${props.muted ? 'mut' : 'vol'} [${'#'.repeat(filled)}${'.'.repeat(VOL_BAR - filled)}] ${String(Math.round(level * 100)).padStart(3)}%`;
       context.globalAlpha = props.muted ? 0.5 : 0.85;
-      context.fillText(volume, x0 + g.volCol * charW, g.volRow * lineH);
+      context.fillText(volume, g.volX, g.volY + inRow);
 
       context.globalAlpha = 0.4;
       const touch = window.matchMedia?.('(hover: none)').matches;
@@ -914,7 +1004,41 @@ export default function AsciiScene({
         : touch
         ? 'izq. anterior · centro pausa · der. siguiente'
         : '[espacio] pausa · [n] [p] otra · [<-] [->] 5 s · [+] [-] [m] volumen · [b] fondo · [a] o [esc] salir';
-      context.fillText(center(help, cols), x0, (rows - 1) * lineH);
+      // Recién cambiado el fondo, la ayuda dice cuál es.
+      let footer = help;
+      if (props.track && now - background.current.at < 2200) {
+        context.globalAlpha = 0.75;
+        footer = `fondo: ${BACKGROUNDS[background.current.index].label} (${background.current.index + 1}/${BACKGROUNDS.length})`;
+      }
+      context.fillText(center(footer, g.ctlCols), g.ctlX0, g.helpY + inRow);
+      context.font = `${g.font}px ${FONT}`; // de vuelta a la letra de la grilla
+
+      /* ---------- Cursor ----------
+         El del mouse se dibuja en la grilla, del color de la portada: unos
+         corchetes que encierran la celda de abajo y se separan con el beat.
+         Sobre la portada avisan qué hace el clic ahí: [||] pausa, [>] sigue. */
+      if (!hand.inside || !hand.mouse) return;
+      const col = Math.floor(mx);
+      const row = Math.floor(my);
+      const overCover =
+        hasCover && col >= coverX && col < coverX + coverCols && row >= coverY && row < coverY + coverRows;
+      // Un carácter, sobre un recuadro del color de fondo para que se lea.
+      const put = (c, r, ch) => {
+        if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+        context.globalAlpha = 1;
+        context.fillStyle = BG;
+        context.fillRect(x0 + c * charW, r * lineH, charW, lineH);
+        context.fillStyle = tint;
+        context.fillText(ch, x0 + c * charW, r * lineH);
+      };
+      if (overCover) {
+        const label = playing ? '[||]' : '[>]';
+        for (let k = 0; k < label.length; k += 1) put(col - 1 + k, row, label[k]);
+      } else {
+        const gap = !props.reducedMotion && pulse > 0.5 ? 2 : 1;
+        put(col - gap, row, '[');
+        put(col + gap, row, ']');
+      }
     };
 
     raf = requestAnimationFrame(draw);
