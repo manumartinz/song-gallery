@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AsciiScene from './components/AsciiScene.jsx';
+
+/* La única vista con three.js: se baja recién cuando alguien la elige. */
+const ShelfView = lazy(() => import('./components/ShelfView.jsx'));
 import Backdrop from './components/Backdrop.jsx';
 import Cover from './components/Cover.jsx';
 import EndCard from './components/EndCard.jsx';
@@ -171,7 +174,8 @@ export default function App() {
 
   const [view, setView] = useState(() => {
     try {
-      return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid';
+      const saved = localStorage.getItem(VIEW_KEY);
+      return saved === 'list' || saved === 'shelf' ? saved : 'grid';
     } catch {
       return 'grid';
     }
@@ -1533,6 +1537,23 @@ export default function App() {
                     setFacets(NO_FACETS);
                   }}
                 />
+              ) : view === 'shelf' ? (
+                <>
+                  <Suspense fallback={<div className="shelf shelf--loading" aria-hidden="true" />}>
+                    <ShelfView
+                      items={visible}
+                      playingIndex={playingIndex}
+                      isPlaying={player.isPlaying}
+                      isPlayable={isPlayable}
+                      isPending={isPending}
+                      register={register}
+                      onSelect={handleSelect}
+                      onView={setView}
+                      reducedMotion={reducedMotion}
+                    />
+                  </Suspense>
+                  <MoreOnSpotify count={moreCount} url={data.externalUrl} />
+                </>
               ) : view === 'grid' ? (
                 /* En la cuadricula la salida entra DENTRO de la reticula, como
                    una casilla mas: una barra suelta bajo un mosaico no se lee

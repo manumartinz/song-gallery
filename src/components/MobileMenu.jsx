@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Recommend from './RecommendForm.jsx';
 import VolumeControl from './VolumeControl.jsx';
+import { ShelfGlyph } from './ViewToggle.jsx';
 import useMediaQuery from '../hooks/useMediaQuery.js';
 
 /**
@@ -109,6 +110,15 @@ export default function MobileMenu({ view, onView, volume, muted, onVolume, onTo
                     <rect x="9" y="9" width="6" height="6" rx="1" />
                   </svg>
                   <span>Cuadrícula</span>
+                </button>
+                <button
+                  type="button"
+                  className={`burger__view${view === 'shelf' ? ' burger__view--on' : ''}`}
+                  onClick={() => chooseView('shelf')}
+                  aria-pressed={view === 'shelf'}
+                >
+                  <ShelfGlyph />
+                  <span>Estante</span>
                 </button>
               </div>
 

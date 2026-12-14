@@ -35,7 +35,9 @@ pierde la portada —serían catorce veces la misma— y pone el triángulo sobr
 número de pista.
 
 React y Vite. Sin dependencias de cliente más allá de React (y la tipografía,
-que se sirve desde la propia web).
+que se sirve desde la propia web). La excepción es three.js, que solo usa la
+vista «Estante» (las portadas en fila, en 3D) y se baja recién cuando alguien
+la elige: no pesa en la carga de la página.
 
 ## Correrlo
 

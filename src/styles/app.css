@@ -1369,7 +1369,7 @@ body.is-dragging-body * {
 /* Lista o cuadrícula: dos botones grandes, con dibujo y nombre. */
 .burger__views {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: var(--gap-xs);
 }
 
@@ -2012,6 +2012,136 @@ body.is-dragging-body * {
 }
 
 /* ---------- Cuadricula ---------- */
+
+/* ---------- Estante (vista 3D) ---------- */
+
+.shelf {
+  max-width: var(--grid-max);
+  margin-inline: auto;
+  padding: 0 var(--shell-x) var(--gap-lg);
+}
+
+.shelf--loading {
+  height: clamp(300px, 52vh, 560px);
+}
+
+.shelf__stage {
+  position: relative;
+  height: clamp(300px, 52vh, 560px);
+  cursor: grab;
+  user-select: none;
+  /* El scroll vertical sigue siendo de la página; el horizontal, del estante. */
+  touch-action: pan-y;
+  outline: none;
+}
+
+.shelf__stage:active {
+  cursor: grabbing;
+}
+
+.shelf__stage:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  border-radius: 12px;
+}
+
+.shelf__stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.shelf__caption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-sm);
+  max-width: 34rem;
+  margin: calc(-1 * var(--gap-md)) auto 0;
+}
+
+.shelf__now {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  text-align: center;
+  padding: 0.4rem 0.6rem;
+  border-radius: 10px;
+}
+
+.shelf__now:hover .shelf__title {
+  color: var(--accent);
+}
+
+.shelf__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.2;
+  transition: color var(--dur-fast);
+}
+
+.shelf__artist {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.shelf__nav {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-muted);
+  transition: color var(--dur-fast), border-color var(--dur-fast), opacity var(--dur-fast);
+}
+
+.shelf__nav svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shelf__nav:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.shelf__nav:disabled {
+  opacity: 0.3;
+}
+
+.shelf__count {
+  margin-top: var(--gap-xs);
+  text-align: center;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.shelf--failed {
+  display: grid;
+  justify-items: center;
+  gap: var(--gap-sm);
+  padding-block: var(--gap-xl);
+  color: var(--text-muted);
+}
+
+.shelf__fallback {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--text);
+}
 
 .grid {
   display: grid;
